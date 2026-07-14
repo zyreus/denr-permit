@@ -1,0 +1,19 @@
+{
+  "name": "dentr-permit-system",
+  "version": "1.0.0",
+  "description": "DENR Permit Collection and Expiration Monitoring System",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install --prefix server && npm install --prefix client",
+    "dev": "concurrently -n server,client -c green,blue \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "build": "npm run build --prefix client",
+    "start": "npm start --prefix server",
+    "db:setup": "npm run db:generate --prefix server && npm run db:push --prefix server && npm run db:seed --prefix server",
+    "deploy": "npm run build && pm2 start ecosystem.config.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

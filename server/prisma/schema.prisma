@@ -1,0 +1,214 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  DISTRICT_ADMIN
+  CLIENT
+}
+
+enum PermitStatus {
+  ACTIVE
+  EXPIRING_SOON
+  EXPIRED
+}
+
+enum NotificationType {
+  EXPIRY_30_DAYS
+  EXPIRY_15_DAYS
+  EXPIRY_7_DAYS
+  EXPIRY_3_DAYS
+  EXPIRY_1_DAY
+  EXPIRY_DAY
+  POST_EXPIRY
+  RENEWAL
+  GENERAL
+  MANUAL
+}
+
+enum NotificationStatus {
+  SENT
+  FAILED
+  PENDING
+}
+
+enum AuditAction {
+  LOGIN
+  LOGOUT
+  CREATE_PERMIT
+  UPDATE_PERMIT
+  DELETE_PERMIT
+  BULK_DELETE
+  IMPORT_PERMIT
+  CREATE_COLLECTION
+  UPDATE_COLLECTION
+  DELETE_COLLECTION
+  RENEW_PERMIT
+  UPDATE_PROFILE
+  CHANGE_PASSWORD
+  BACKUP_DB
+  RESTORE_DB
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  fullname  String
+  email     String   @unique
+  password  String
+  role      UserRole @default(DISTRICT_ADMIN)
+  district  String?
+  createdAt DateTime @default(now()) @map("created_at")
+  auditLogs AuditLog[]
+
+  @@map("users")
+}
+
+model Client {
+  id            Int      @id @default(autoincrement())
+  fullname      String
+  email         String   @unique
+  password      String
+  contactNumber String?  @map("contact_number")
+  address       String?  @db.Text
+  createdAt     DateTime @default(now()) @map("created_at")
+  permits       Permit[]
+  auditLogs     AuditLog[]
+
+  @@map("clients")
+}
+
+model Permit {
+  id               Int            @id @default(autoincrement())
+  region           String?
+  penro            String?
+  district         String?
+  cenro            String?
+  muniCity         String?        @map("muni_city")
+  psgc             String?
+  capDr            String?        @map("cap_dr")
+  dateIssd         DateTime?      @map("date_issd")
+  dateExpy         DateTime?      @map("date_expy")
+  permHoldr        String?        @map("perm_holdr")
+  northings        String?
+  eastings         String?
+  remarks          String?        @db.Text
+  permNo           String         @unique @map("perm_no")
+  proprietor       String?
+  typeLd           String?        @map("type_ld")
+  clientId         Int?           @map("client_id")
+  status           PermitStatus   @default(ACTIVE)
+  isExpired        Boolean        @default(false) @map("is_expired")
+  lastNotification DateTime?      @map("last_notification")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  client           Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  collections      Collection[]
+  notificationLogs NotificationLog[]
+  renewalHistory   RenewalHistory[]
+
+  @@index([district])
+  @@index([status])
+  @@index([dateExpy])
+  @@index([permNo])
+  @@map("permits")
+}
+
+model Collection {
+  id             Int      @id @default(autoincrement())
+  permitId       Int      @map("permit_id")
+  orNumber       String   @map("or_number")
+  amount         Decimal  @db.Decimal(12, 2)
+  collectionDate DateTime @map("collection_date")
+  collector      String?
+  remarks        String?  @db.Text
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  permit Permit @relation(fields: [permitId], references: [id], onDelete: Cascade)
+
+  @@index([collectionDate])
+  @@index([permitId])
+  @@map("collections")
+}
+
+model NotificationLog {
+  id               Int                @id @default(autoincrement())
+  permitId         Int                @map("permit_id")
+  email            String
+  permitHolder     String?            @map("permit_holder")
+  subject          String?
+  message          String?            @db.Text
+  notificationType NotificationType   @map("notification_type")
+  sentAt           DateTime           @default(now()) @map("sent_at")
+  status           NotificationStatus @default(SENT)
+
+  permit Permit @relation(fields: [permitId], references: [id], onDelete: Cascade)
+
+  @@index([permitId, notificationType])
+  @@index([status])
+  @@index([sentAt])
+  @@map("notification_logs")
+}
+
+model RenewalHistory {
+  id             Int      @id @default(autoincrement())
+  permitId       Int      @map("permit_id")
+  oldExpiration  DateTime @map("old_expiration")
+  newExpiration  DateTime @map("new_expiration")
+  renewedBy      String   @map("renewed_by")
+  renewedAt      DateTime @default(now()) @map("renewed_at")
+
+  permit Permit @relation(fields: [permitId], references: [id], onDelete: Cascade)
+
+  @@map("renewal_history")
+}
+
+model AuditLog {
+  id         Int         @id @default(autoincrement())
+  action     AuditAction
+  entityType String?     @map("entity_type")
+  entityId   Int?        @map("entity_id")
+  details    String?     @db.Text
+  ipAddress  String?     @map("ip_address")
+  userId     Int?        @map("user_id")
+  clientId   Int?        @map("client_id")
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  client Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model PasswordReset {
+  id        Int      @id @default(autoincrement())
+  email     String
+  token     String   @unique
+  userType  String   @map("user_type")
+  expiresAt DateTime @map("expires_at")
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([email, token])
+  @@map("password_resets")
+}
+
+model RefreshToken {
+  id        Int      @id @default(autoincrement())
+  token     String   @unique
+  userId    Int?     @map("user_id")
+  clientId  Int?     @map("client_id")
+  userType  String   @map("user_type")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("refresh_tokens")
+}
