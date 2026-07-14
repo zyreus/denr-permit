@@ -26,6 +26,11 @@ export default function ForgotPassword() {
   return (
     <div className="min-h-screen flex items-center justify-center p-6 bg-gray-50">
       <div className="card w-full max-w-md">
+        <img
+          src="/denr-logo.png"
+          alt="DENR"
+          className="w-16 h-16 object-contain mx-auto mb-4"
+        />
         <h2 className="text-2xl font-bold text-center mb-2">Forgot Password</h2>
         <p className="text-gray-500 text-center mb-6 text-sm">
           {sent ? 'Check your email for reset instructions.' : 'Enter your email to receive a reset link.'}

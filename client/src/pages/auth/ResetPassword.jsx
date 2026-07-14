@@ -38,6 +38,11 @@ export default function ResetPassword() {
   return (
     <div className="min-h-screen flex items-center justify-center p-6 bg-gray-50">
       <div className="card w-full max-w-md">
+        <img
+          src="/denr-logo.png"
+          alt="DENR"
+          className="w-16 h-16 object-contain mx-auto mb-4"
+        />
         <h2 className="text-2xl font-bold text-center mb-6">Reset Password</h2>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>

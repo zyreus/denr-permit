@@ -18,6 +18,11 @@ export default function VerifyPermit() {
     <div className="min-h-screen bg-gradient-to-br from-primary-dark to-primary flex items-center justify-center p-6">
       <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden">
         <div className="bg-primary p-6 text-white text-center">
+          <img
+            src="/denr-logo.png"
+            alt="DENR"
+            className="w-16 h-16 object-contain mx-auto mb-3"
+          />
           <h1 className="text-xl font-bold">DENR Permit Verification</h1>
           <p className="text-white/80 text-sm mt-1">Republic of the Philippines</p>
         </div>

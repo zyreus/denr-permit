@@ -61,9 +61,11 @@ export default function DashboardLayout() {
         <div className="flex flex-col h-full">
           <div className="p-5 border-b border-gray-100">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-primary rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-sm">DENR</span>
-              </div>
+              <img
+                src="/denr-logo.png"
+                alt="DENR"
+                className="w-10 h-10 object-contain flex-shrink-0"
+              />
               <div>
                 <h1 className="font-bold text-sm text-gray-900 leading-tight">Permit System</h1>
                 <p className="text-xs text-gray-500">Monitoring Portal</p>

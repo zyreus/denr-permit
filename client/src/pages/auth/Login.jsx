@@ -30,9 +30,11 @@ export default function Login() {
     <div className="min-h-screen flex">
       <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-primary-dark to-primary items-center justify-center p-12">
         <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} className="text-white max-w-md">
-          <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mb-6">
-            <span className="text-2xl font-bold">DENR</span>
-          </div>
+          <img
+            src="/denr-logo.png"
+            alt="Department of Environment and Natural Resources"
+            className="w-24 h-24 object-contain mb-6 drop-shadow-lg"
+          />
           <h1 className="text-3xl font-bold mb-4">Permit Collection & Expiration Monitoring</h1>
           <p className="text-white/80 text-lg leading-relaxed">
             Manage land permits, track collections, and receive automated expiration notifications.
@@ -44,6 +46,11 @@ export default function Login() {
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md">
           <div className="card">
             <div className="text-center mb-8">
+              <img
+                src="/denr-logo.png"
+                alt="DENR"
+                className="w-16 h-16 object-contain mx-auto mb-4 lg:hidden"
+              />
               <h2 className="text-2xl font-bold text-gray-900">Sign In</h2>
               <p className="text-gray-500 mt-1">Access your DENR permit portal</p>
             </div>
