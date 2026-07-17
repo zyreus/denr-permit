@@ -1,80 +1,155 @@
 import prisma from '../config/database.js';
 import { getEmailStats } from './notificationService.js';
+import { resolveCoordinates } from '../utils/geo.js';
 
 export const getAdminDashboard = async (districtFilter) => {
   const permitWhere = districtFilter ? { district: districtFilter } : {};
-  const collectionWhere = districtFilter ? { permit: { district: districtFilter } } : {};
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
-  const thirtyDays = new Date(today);
-  thirtyDays.setDate(thirtyDays.getDate() + 30);
 
   const [
     totalPermits,
     activePermits,
     expiredPermits,
     expiringSoon,
-    todayCollections,
-    monthlyCollections,
-    totalRevenue,
+    renewedPermits,
+    cancelledPermits,
     permitTypes,
     permitStatus,
-    districtStats,
-    recentExpired,
-    recentCollections,
+    municipalityStats,
+    recentExpiring,
     recentActivity,
   ] = await Promise.all([
     prisma.permit.count({ where: permitWhere }),
     prisma.permit.count({ where: { ...permitWhere, status: 'ACTIVE' } }),
     prisma.permit.count({ where: { ...permitWhere, status: 'EXPIRED' } }),
     prisma.permit.count({ where: { ...permitWhere, status: 'EXPIRING_SOON' } }),
-    prisma.collection.aggregate({
-      where: { ...collectionWhere, collectionDate: { gte: today, lt: tomorrow } },
-      _sum: { amount: true }, _count: true,
-    }),
-    prisma.collection.aggregate({
-      where: { ...collectionWhere, collectionDate: { gte: monthStart } },
-      _sum: { amount: true }, _count: true,
-    }),
-    prisma.collection.aggregate({ where: collectionWhere, _sum: { amount: true } }),
+    prisma.permit.count({ where: { ...permitWhere, status: 'RENEWED' } }),
+    prisma.permit.count({ where: { ...permitWhere, status: 'CANCELLED' } }),
     prisma.permit.groupBy({ by: ['typeLd'], where: permitWhere, _count: true }),
     prisma.permit.groupBy({ by: ['status'], where: permitWhere, _count: true }),
-    prisma.permit.groupBy({ by: ['district'], where: permitWhere, _count: true }),
-    prisma.permit.findMany({
-      where: { ...permitWhere, status: 'EXPIRED' },
-      orderBy: { dateExpy: 'desc' },
-      take: 5,
-      select: { id: true, permNo: true, permHoldr: true, dateExpy: true, district: true },
+    prisma.permit.groupBy({
+      by: ['muniCity'],
+      where: permitWhere,
+      _count: true,
+      orderBy: { _count: { muniCity: 'desc' } },
+      take: 10,
     }),
-    prisma.collection.findMany({
-      where: collectionWhere,
-      orderBy: { collectionDate: 'desc' },
-      take: 5,
-      include: { permit: { select: { permNo: true, permHoldr: true } } },
+    prisma.permit.findMany({
+      where: {
+        ...permitWhere,
+        status: { in: ['EXPIRING_SOON', 'EXPIRED', 'ACTIVE'] },
+        dateExpy: { not: null },
+      },
+      orderBy: { dateExpy: 'asc' },
+      take: 8,
+      select: {
+        id: true,
+        permNo: true,
+        permHoldr: true,
+        muniCity: true,
+        dateExpy: true,
+        status: true,
+        client: { select: { email: true } },
+      },
     }),
     prisma.auditLog.findMany({
+      where: {
+        action: {
+          in: [
+            'CREATE_PERMIT',
+            'UPDATE_PERMIT',
+            'RENEW_PERMIT',
+            'UPLOAD_PHOTO',
+            'DELETE_PHOTO',
+          ],
+        },
+      },
       orderBy: { createdAt: 'desc' },
       take: 10,
-      include: { user: { select: { fullname: true } }, client: { select: { fullname: true } } },
+      include: {
+        user: { select: { fullname: true } },
+        client: { select: { fullname: true } },
+      },
     }),
   ]);
 
-  // Monthly collection chart data
-  const yearStart = new Date(today.getFullYear(), 0, 1);
-  const yearCollections = await prisma.collection.findMany({
-    where: { ...collectionWhere, collectionDate: { gte: yearStart } },
-    select: { amount: true, collectionDate: true },
-  });
-  const monthlyChart = Array(12).fill(0);
-  yearCollections.forEach((c) => {
-    monthlyChart[c.collectionDate.getMonth()] += parseFloat(c.amount);
+  const emailStats = await getEmailStats(districtFilter);
+
+  // Map preview markers (limit for performance)
+  const mapPermits = await prisma.permit.findMany({
+    where: permitWhere,
+    select: {
+      id: true,
+      permNo: true,
+      status: true,
+      latitude: true,
+      longitude: true,
+      northings: true,
+      eastings: true,
+      muniCity: true,
+    },
+    take: 100,
   });
 
-  const emailStats = await getEmailStats(districtFilter);
+  const mapMarkers = mapPermits
+    .map((p) => {
+      if (p.latitude != null && p.longitude != null) {
+        return {
+          id: p.id,
+          permNo: p.permNo,
+          status: p.status,
+          latitude: p.latitude,
+          longitude: p.longitude,
+          muniCity: p.muniCity,
+        };
+      }
+      const coords = resolveCoordinates(p.northings, p.eastings);
+      if (!coords) return null;
+      return {
+        id: p.id,
+        permNo: p.permNo,
+        status: p.status,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        muniCity: p.muniCity,
+      };
+    })
+    .filter(Boolean)
+    .slice(0, 50);
+
+  const activityLabels = {
+    CREATE_PERMIT: 'Permit Created',
+    UPDATE_PERMIT: 'Permit Updated',
+    RENEW_PERMIT: 'Permit Renewed',
+    UPLOAD_PHOTO: 'Photo Uploaded',
+    DELETE_PHOTO: 'Photo Deleted',
+  };
+
+  // Also pull recent email reminders into activities style list
+  const emailActivities = (emailStats.recentEmailActivity || []).slice(0, 5).map((log) => ({
+    id: `email-${log.id}`,
+    action: 'EMAIL_REMINDER',
+    label: 'Email Reminder Sent',
+    userName: log.email,
+    createdAt: log.sentAt,
+    details: log.permit?.permNo || log.subject,
+  }));
+
+  const activities = [
+    ...recentActivity.map((a) => ({
+      id: a.id,
+      action: a.action,
+      label: activityLabels[a.action] || a.action.replace(/_/g, ' '),
+      userName: a.user?.fullname || a.client?.fullname || 'System',
+      createdAt: a.createdAt,
+      details: a.details,
+    })),
+    ...emailActivities,
+  ]
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, 10);
 
   return {
     cards: {
@@ -82,41 +157,56 @@ export const getAdminDashboard = async (districtFilter) => {
       activePermits,
       expiredPermits,
       expiringSoon,
-      todayCollections: { count: todayCollections._count, amount: todayCollections._sum.amount || 0 },
-      monthlyCollections: { count: monthlyCollections._count, amount: monthlyCollections._sum.amount || 0 },
-      totalRevenue: totalRevenue._sum.amount || 0,
-      emailsSentToday: emailStats.emailsSentToday,
-      pendingReminders: emailStats.pendingReminders,
-      failedEmails: emailStats.failedEmails,
-      expiringThisWeek: emailStats.expiringThisWeek,
+      renewedPermits,
+      cancelledPermits,
     },
     charts: {
-      permitTypes: permitTypes.map((t) => ({ label: t.typeLd || 'Unknown', count: t._count })),
-      permitStatus: permitStatus.map((s) => ({ label: s.status, count: s._count })),
-      districtStats: districtStats.map((d) => ({ label: d.district || 'Unknown', count: d._count })),
-      monthlyCollections: monthlyChart.map((amount, i) => ({
-        month: new Date(today.getFullYear(), i).toLocaleString('en', { month: 'short' }),
-        amount,
-      })),
+      permitTypes: permitTypes
+        .filter((t) => t.typeLd)
+        .map((t) => ({ label: t.typeLd, count: t._count })),
+      permitStatus: [
+        { label: 'ACTIVE', count: activePermits },
+        { label: 'EXPIRING_SOON', count: expiringSoon },
+        { label: 'EXPIRED', count: expiredPermits },
+        { label: 'RENEWED', count: renewedPermits },
+        { label: 'CANCELLED', count: cancelledPermits },
+      ].filter((s) => s.count > 0 || ['ACTIVE', 'EXPIRING_SOON', 'EXPIRED'].includes(s.label)),
+      municipalities: municipalityStats
+        .filter((m) => m.muniCity)
+        .map((m) => ({ label: m.muniCity, count: m._count })),
     },
-    recentExpired,
-    recentCollections,
-    recentActivity,
-    recentEmailActivity: emailStats.recentEmailActivity,
+    recentExpiring,
+    upcomingExpirations: recentExpiring
+      .filter((p) => p.status === 'EXPIRING_SOON' || (p.dateExpy && new Date(p.dateExpy) >= today))
+      .slice(0, 5),
+    recentEmailActivity: (emailStats.recentEmailActivity || []).slice(0, 5),
+    recentActivities: activities,
+    mapMarkers,
   };
 };
 
 export const getClientDashboard = async (clientId) => {
-  const permits = await prisma.permit.findMany({
-    where: { clientId },
-    include: {
-      renewalHistory: { orderBy: { renewedAt: 'desc' }, take: 5 },
-      notificationLogs: { orderBy: { sentAt: 'desc' }, take: 10 },
-    },
-    orderBy: { dateExpy: 'asc' },
-  });
+  const [permits, recentNotifications, unreadCount] = await Promise.all([
+    prisma.permit.findMany({
+      where: { clientId },
+      include: {
+        renewalHistory: { orderBy: { renewedAt: 'desc' }, take: 5 },
+        notificationLogs: { orderBy: { sentAt: 'desc' }, take: 10 },
+      },
+      orderBy: { dateExpy: 'asc' },
+    }),
+    prisma.notification.findMany({
+      where: { clientId },
+      include: {
+        permit: { select: { id: true, permNo: true, dateExpy: true, status: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+    }),
+    prisma.notification.count({ where: { clientId, isRead: false } }),
+  ]);
 
-  return { permits };
+  return { permits, recentNotifications, unreadCount };
 };
 
 export const getNotifications = async (user, limit = 20) => {
@@ -151,8 +241,11 @@ export const getNotifications = async (user, limit = 20) => {
 };
 
 export const getAuditLogs = async (query) => {
-  const { page = 1, limit = 20, action } = query;
-  const where = action ? { action } : {};
+  const { page = 1, limit = 20, action, entityType, entityId } = query;
+  const where = {};
+  if (action) where.action = action;
+  if (entityType) where.entityType = entityType;
+  if (entityId) where.entityId = parseInt(entityId, 10);
 
   const [logs, total] = await Promise.all([
     prisma.auditLog.findMany({

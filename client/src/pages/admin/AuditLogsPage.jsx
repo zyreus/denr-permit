@@ -21,7 +21,7 @@ export default function AuditLogsPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold">Audit Logs</h1>
-        <p className="text-gray-500 text-sm">System activity and security audit trail</p>
+        <p className="text-gray-500 dark:text-gray-400 text-sm">System activity and security audit trail</p>
       </div>
       <div className="card !p-0 overflow-hidden">
         <DataTable columns={columns} data={data?.logs || []} progressPending={isLoading} highlightOnHover pagination />

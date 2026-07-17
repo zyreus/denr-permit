@@ -1,21 +1,25 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, Outlet } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  HomeIcon, DocumentTextIcon, BanknotesIcon, ChartBarIcon,
+  HomeIcon, DocumentTextIcon, ChartBarIcon,
   UsersIcon, BellIcon, Cog6ToothIcon, ArrowRightOnRectangleIcon,
-  Bars3Icon, XMarkIcon, MagnifyingGlassIcon, SunIcon, MoonIcon,
-  ClipboardDocumentListIcon, UserGroupIcon,
+  Bars3Icon, XMarkIcon, SunIcon, MoonIcon,
+  ClipboardDocumentListIcon, UserGroupIcon, MapIcon, MegaphoneIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../contexts/AuthContext';
+import { useConfirm } from '../contexts/ConfirmContext';
 import { isSuperAdmin } from '../utils/helpers';
+import { clientNotificationAPI } from '../services/api';
 
 const adminLinks = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: HomeIcon },
   { to: '/admin/permits', label: 'Permits', icon: DocumentTextIcon },
-  { to: '/admin/collections', label: 'Collections', icon: BanknotesIcon },
+  { to: '/admin/geo-tracking', label: 'Geo Tracking', icon: MapIcon },
   { to: '/admin/reports', label: 'Reports', icon: ChartBarIcon },
   { to: '/admin/clients', label: 'Clients', icon: UserGroupIcon },
+  { to: '/admin/notification-center', label: 'Notifications', icon: MegaphoneIcon },
   { to: '/admin/notifications', label: 'Notification Logs', icon: BellIcon },
   { to: '/admin/audit-logs', label: 'Audit Logs', icon: ClipboardDocumentListIcon, superOnly: true },
   { to: '/admin/users', label: 'Users', icon: UsersIcon, superOnly: true },
@@ -24,11 +28,12 @@ const adminLinks = [
 const clientLinks = [
   { to: '/client/dashboard', label: 'Dashboard', icon: HomeIcon },
   { to: '/client/profile', label: 'Profile', icon: Cog6ToothIcon },
-  { to: '/client/notifications', label: 'Notifications', icon: BellIcon },
+  { to: '/client/notifications', label: 'Notifications', icon: BellIcon, badge: true },
 ];
 
 export default function DashboardLayout() {
   const { user, logout, darkMode, toggleDarkMode } = useAuth();
+  const { confirm } = useConfirm();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -38,13 +43,29 @@ export default function DashboardLayout() {
     (l) => !l.superOnly || isSuperAdmin(user?.role)
   );
 
+  const { data: unreadData } = useQuery({
+    queryKey: ['notificationUnread'],
+    queryFn: () => clientNotificationAPI.unread().then((r) => r.data.data),
+    enabled: isClient,
+    refetchInterval: 60000,
+  });
+  const unreadCount = unreadData?.count || 0;
+
   const handleLogout = async () => {
+    const ok = await confirm({
+      type: 'warning',
+      title: 'Logout',
+      message: 'Are you sure you want to logout?',
+      confirmText: 'Logout',
+      cancelText: 'Stay Logged In',
+    });
+    if (!ok) return;
     await logout();
     navigate('/login');
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex transition-colors duration-200">
       {/* Mobile overlay */}
       <AnimatePresence>
         {sidebarOpen && (
@@ -57,9 +78,9 @@ export default function DashboardLayout() {
       </AnimatePresence>
 
       {/* Sidebar */}
-      <aside className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-white border-r border-gray-200 transform transition-transform duration-200 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
+      <aside className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 transform transition-transform duration-200 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
         <div className="flex flex-col h-full">
-          <div className="p-5 border-b border-gray-100">
+          <div className="p-5 border-b border-gray-100 dark:border-gray-800">
             <div className="flex items-center gap-3">
               <img
                 src="/denr-logo.png"
@@ -67,8 +88,8 @@ export default function DashboardLayout() {
                 className="w-10 h-10 object-contain flex-shrink-0"
               />
               <div>
-                <h1 className="font-bold text-sm text-gray-900 leading-tight">Permit System</h1>
-                <p className="text-xs text-gray-500">Monitoring Portal</p>
+                <h1 className="font-bold text-sm text-gray-900 dark:text-gray-100 leading-tight">Permit System</h1>
+                <p className="text-xs text-gray-500 dark:text-gray-400">Monitoring Portal</p>
               </div>
             </div>
           </div>
@@ -76,6 +97,7 @@ export default function DashboardLayout() {
           <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
             {links.map((link) => {
               const active = location.pathname.startsWith(link.to);
+              const showBadge = link.badge && unreadCount > 0;
               return (
                 <Link
                   key={link.to}
@@ -84,14 +106,19 @@ export default function DashboardLayout() {
                   className={`sidebar-link ${active ? 'sidebar-link-active' : 'sidebar-link-inactive'}`}
                 >
                   <link.icon className="w-5 h-5" />
-                  {link.label}
+                  <span className="flex-1">{link.label}</span>
+                  {showBadge && (
+                    <span className="ml-auto text-[11px] font-bold min-w-[1.25rem] h-5 px-1.5 rounded-full bg-red-500 text-white flex items-center justify-center">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
                 </Link>
               );
             })}
           </nav>
 
-          <div className="p-3 border-t border-gray-100">
-            <button onClick={handleLogout} className="sidebar-link sidebar-link-inactive w-full text-red-600 hover:bg-red-50 hover:text-red-700">
+          <div className="p-3 border-t border-gray-100 dark:border-gray-800">
+            <button onClick={handleLogout} className="sidebar-link sidebar-link-inactive w-full text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300">
               <ArrowRightOnRectangleIcon className="w-5 h-5" />
               Logout
             </button>
@@ -103,23 +130,29 @@ export default function DashboardLayout() {
       <div className="flex-1 flex flex-col min-w-0">
         <header className="glass-nav sticky top-0 z-30 px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-gray-100">
+            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200">
               {sidebarOpen ? <XMarkIcon className="w-5 h-5" /> : <Bars3Icon className="w-5 h-5" />}
             </button>
-            <h2 className="text-lg font-semibold text-gray-800 hidden sm:block">
+            <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 hidden sm:block">
               {links.find((l) => location.pathname.startsWith(l.to))?.label || 'Dashboard'}
             </h2>
           </div>
           <div className="flex items-center gap-3">
-            <button onClick={toggleDarkMode} className="p-2 rounded-lg hover:bg-gray-100 transition-colors">
+            <button
+              type="button"
+              onClick={toggleDarkMode}
+              title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200 transition-colors"
+            >
               {darkMode ? <SunIcon className="w-5 h-5" /> : <MoonIcon className="w-5 h-5" />}
             </button>
             <div className="text-right hidden sm:block">
-              <p className="text-sm font-medium text-gray-800">{user?.fullname}</p>
-              <p className="text-xs text-gray-500">{user?.role?.replace('_', ' ')}</p>
+              <p className="text-sm font-medium text-gray-800 dark:text-gray-100">{user?.fullname}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{user?.role?.replace('_', ' ')}</p>
             </div>
-            <div className="w-9 h-9 bg-primary/10 rounded-full flex items-center justify-center">
-              <span className="text-primary font-semibold text-sm">
+            <div className="w-9 h-9 bg-primary/10 dark:bg-primary/20 rounded-full flex items-center justify-center">
+              <span className="text-primary dark:text-primary-light font-semibold text-sm">
                 {user?.fullname?.charAt(0)?.toUpperCase()}
               </span>
             </div>

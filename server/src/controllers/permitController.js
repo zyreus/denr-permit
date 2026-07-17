@@ -99,3 +99,9 @@ export const sendEmailReminder = asyncHandler(async (req, res) => {
     throw new AppError(error.message, 400);
   }
 });
+
+export const getTimeline = asyncHandler(async (req, res) => {
+  const { getPermitTimeline } = await import('../services/timelineService.js');
+  const timeline = await getPermitTimeline(req.params.id);
+  sendSuccess(res, timeline);
+});

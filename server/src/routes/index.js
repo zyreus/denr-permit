@@ -5,6 +5,9 @@ import collectionRoutes from './collectionRoutes.js';
 import dashboardRoutes from './dashboardRoutes.js';
 import reportRoutes from './reportRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
+import inAppNotificationRoutes from './inAppNotificationRoutes.js';
+import mapRoutes from './mapRoutes.js';
+import photoRoutes from './photoRoutes.js';
 
 const router = Router();
 
@@ -18,5 +21,8 @@ router.use('/collections', collectionRoutes);
 router.use('/dashboard', dashboardRoutes);
 router.use('/reports', reportRoutes);
 router.use('/notifications', notificationRoutes);
+router.use('/', inAppNotificationRoutes);
+router.use('/map', mapRoutes);
+router.use('/photos', photoRoutes);
 
 export default router;

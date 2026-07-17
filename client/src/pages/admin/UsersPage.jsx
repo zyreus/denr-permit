@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { reportAPI } from '../../services/api';
 import Modal from '../../components/ui/Modal';
 import { useForm } from 'react-hook-form';
+import { useConfirm } from '../../contexts/ConfirmContext';
 
 function UserForm({ user, onSuccess }) {
   const { register, handleSubmit } = useForm({ defaultValues: user || { role: 'DISTRICT_ADMIN' } });
@@ -33,6 +34,7 @@ function UserForm({ user, onSuccess }) {
 
 export default function UsersPage() {
   const queryClient = useQueryClient();
+  const { confirm } = useConfirm();
   const [showForm, setShowForm] = useState(false);
   const [editUser, setEditUser] = useState(null);
 
@@ -55,7 +57,21 @@ export default function UsersPage() {
       name: 'Actions', cell: (row) => (
         <div className="flex gap-1">
           <button onClick={() => { setEditUser(row); setShowForm(true); }} className="text-primary text-xs hover:underline">Edit</button>
-          <button onClick={() => { if (confirm('Delete?')) deleteMutation.mutate(row.id); }} className="text-red-600 text-xs hover:underline">Delete</button>
+          <button
+            onClick={async () => {
+              const ok = await confirm({
+                type: 'delete',
+                title: 'Delete User',
+                message: `Are you sure you want to permanently delete ${row.fullname}?\n\nThis action cannot be undone.`,
+                confirmText: 'Delete',
+                cancelText: 'Cancel',
+              });
+              if (ok) deleteMutation.mutate(row.id);
+            }}
+            className="text-red-600 text-xs hover:underline"
+          >
+            Delete
+          </button>
         </div>
       ),
     },

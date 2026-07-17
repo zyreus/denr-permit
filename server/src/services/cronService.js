@@ -42,7 +42,7 @@ const wasNotificationSent = async (permitId, notificationType) => {
 
 export const processExpirationNotifications = async () => {
   const permits = await prisma.permit.findMany({
-    where: { dateExpy: { not: null } },
+    where: { dateExpy: { not: null }, clientId: { not: null } },
     include: { client: true },
   });
 
@@ -51,7 +51,6 @@ export const processExpirationNotifications = async () => {
 
   for (const permit of permits) {
     const daysUntil = getDaysUntilExpiry(permit.dateExpy);
-    if (!permit.client?.email) continue;
 
     // Pre-expiration notifications
     if (daysUntil >= 0 && EXPIRY_THRESHOLDS.includes(daysUntil)) {
@@ -64,7 +63,7 @@ export const processExpirationNotifications = async () => {
       }
     }
 
-    // Post-expiration: every 7 days
+    // Post-expiration: every 7 days until renewed
     if (daysUntil < 0) {
       const daysSinceExpiry = Math.abs(daysUntil);
       if (daysSinceExpiry % 7 === 0) {

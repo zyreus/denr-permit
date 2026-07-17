@@ -41,7 +41,9 @@ export const AuthProvider = ({ children }) => {
       const refreshToken = localStorage.getItem('refreshToken');
       await authAPI.logout({ refreshToken });
     } catch { /* ignore */ }
+    const theme = localStorage.getItem('darkMode');
     localStorage.clear();
+    if (theme !== null) localStorage.setItem('darkMode', theme);
     setUser(null);
   };
 

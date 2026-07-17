@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import * as permitCtrl from '../controllers/permitController.js';
+import * as photoCtrl from '../controllers/photoController.js';
 import { authenticate, authorize, districtFilter } from '../middlewares/auth.js';
-import { uploadExcel } from '../middlewares/upload.js';
+import { uploadExcel, uploadPhotos } from '../middlewares/upload.js';
 import { validate, permitSchema, renewPermitSchema } from '../utils/validators.js';
 
 const router = Router();
@@ -19,6 +20,8 @@ router.get('/export', authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'), districtFilter
 router.get('/:id', permitCtrl.getPermit);
 router.get('/:id/qr', permitCtrl.generateQR);
 router.get('/:id/renewal-history', permitCtrl.getRenewalHistory);
+router.get('/:id/timeline', permitCtrl.getTimeline);
+router.get('/:id/photos', photoCtrl.getPhotos);
 
 // Admin only
 router.post('/', authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'), districtFilter, validate(permitSchema), permitCtrl.createPermit);
@@ -28,5 +31,12 @@ router.post('/bulk-delete', authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'), permitCt
 router.post('/import', authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'), uploadExcel.single('file'), permitCtrl.importExcel);
 router.post('/:id/renew', authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'), validate(renewPermitSchema), permitCtrl.renewPermit);
 router.post('/:id/send-email', authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'), permitCtrl.sendEmailReminder);
+router.post(
+  '/:id/photos',
+  authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'),
+  uploadPhotos.array('photos', 20),
+  photoCtrl.requirePhotoCoordsOrMap,
+  photoCtrl.uploadPhotos
+);
 
 export default router;

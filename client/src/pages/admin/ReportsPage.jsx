@@ -90,7 +90,7 @@ export default function ReportsPage() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold">Reports</h1>
-          <p className="text-gray-500 text-sm">Generate and export system reports</p>
+          <p className="text-gray-500 dark:text-gray-400 text-sm">Generate and export system reports</p>
         </div>
         <button onClick={handleExport} className="btn-secondary text-sm flex items-center gap-1">
           <ArrowDownTrayIcon className="w-4 h-4" /> Export Excel
@@ -100,7 +100,7 @@ export default function ReportsPage() {
       <div className="flex flex-wrap gap-2">
         {reportTypes.map((r) => (
           <button key={r.key} onClick={() => setActiveReport(r.key)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeReport === r.key ? 'bg-primary text-white' : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${activeReport === r.key ? 'bg-primary text-white' : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}`}>
             {r.label}
           </button>
         ))}

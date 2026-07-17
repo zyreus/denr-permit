@@ -1,5 +1,5 @@
 import prisma from '../config/database.js';
-import { buildPagination } from '../utils/helpers.js';
+import { buildPagination, getDaysUntilExpiry } from '../utils/helpers.js';
 import {
   sendPermitReminderEmail,
   logNotification,
@@ -9,6 +9,12 @@ import {
   getNotificationMessages,
 } from './emailService.js';
 import { createAuditLog } from './auditService.js';
+import {
+  createExpirationInAppNotification,
+  createInAppNotification,
+  mapEmailTypeToInApp,
+  buildExpirationMessage,
+} from './inAppNotificationService.js';
 
 export const getPermitEmail = (permit) => permit.client?.email;
 
@@ -31,6 +37,17 @@ export const sendManualReminder = async (permitId, user, ipAddress) => {
 
   const { text } = buildReminderEmailBody(permit);
   const result = await sendPermitReminderEmail(permit);
+  const daysUntil = getDaysUntilExpiry(permit.dateExpy) ?? 0;
+
+  // In-app notification always (even if email fails)
+  let inApp = null;
+  if (permit.clientId) {
+    inApp = await createExpirationInAppNotification(
+      permit,
+      daysUntil,
+      user?.fullname || 'Administrator'
+    );
+  }
 
   const log = await logNotification({
     permitId: permit.id,
@@ -53,14 +70,14 @@ export const sendManualReminder = async (permitId, user, ipAddress) => {
     action: 'UPDATE_PERMIT',
     entityType: 'notification',
     entityId: permit.id,
-    details: { action: 'manual_email', status: log.status, permNo: permit.permNo },
+    details: { action: 'manual_email', status: log.status, permNo: permit.permNo, inAppId: inApp?.id },
     ipAddress,
     userId: user.id,
   });
 
   if (!result.success) throw new Error(result.error || 'Failed to send email');
 
-  return { log, permit };
+  return { log, permit, inApp };
 };
 
 export const getNotificationLogs = async (query, districtFilter) => {
@@ -189,13 +206,51 @@ export const getEmailStats = async (districtFilter) => {
 
 export const sendAutomatedReminder = async (permit, notificationType) => {
   const email = getPermitEmail(permit);
-  if (!email) return { success: false, reason: 'no_email' };
-
+  const daysUntil = getDaysUntilExpiry(permit.dateExpy) ?? 0;
   const messages = getNotificationMessages();
   const msg = messages[notificationType] || messages.MANUAL;
-  const { text, html } = notificationType === 'MANUAL' || notificationType === 'GENERAL'
+  const { text } = notificationType === 'MANUAL' || notificationType === 'GENERAL'
     ? buildReminderEmailBody(permit)
     : { text: msg.body, html: null };
+  const bodyText = text || buildReminderEmailBody(permit).text;
+
+  // Always create in-app when client is linked (even without email)
+  let inApp = null;
+  if (permit.clientId) {
+    const mapped = mapEmailTypeToInApp(notificationType);
+    if (mapped.inAppType === 'EXPIRED_PERMIT' || mapped.inAppType === 'EXPIRATION_REMINDER') {
+      inApp = await createExpirationInAppNotification(permit, daysUntil, 'System');
+    } else {
+      const built = buildExpirationMessage(permit, daysUntil);
+      inApp = await createInAppNotification({
+        clientId: permit.clientId,
+        permitId: permit.id,
+        title: built.title,
+        message: built.message,
+        type: mapped.inAppType,
+        sentBy: 'System',
+      });
+    }
+  }
+
+  if (!email) {
+    await logNotification({
+      permitId: permit.id,
+      email: 'in-app-only',
+      permitHolder: permit.permHoldr,
+      subject: msg.subject || REMINDER_SUBJECT,
+      message: bodyText,
+      notificationType,
+      status: 'SENT',
+    });
+    if (permit.clientId) {
+      await prisma.permit.update({
+        where: { id: permit.id },
+        data: { lastNotification: new Date() },
+      });
+    }
+    return { success: true, channel: 'in_app', inApp };
+  }
 
   const result = notificationType === 'MANUAL' || notificationType === 'GENERAL'
     ? await sendPermitReminderEmail(permit)
@@ -206,8 +261,6 @@ export const sendAutomatedReminder = async (permit, notificationType) => {
         body: msg.body,
         permit,
       });
-
-  const bodyText = text || buildReminderEmailBody(permit).text;
 
   await logNotification({
     permitId: permit.id,
@@ -226,5 +279,5 @@ export const sendAutomatedReminder = async (permit, notificationType) => {
     });
   }
 
-  return result;
+  return { ...result, inApp, channel: 'email' };
 };

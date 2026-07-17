@@ -24,30 +24,30 @@ export default function NotificationsPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold">Notifications</h1>
-        <p className="text-gray-500 text-sm">Email notification history and logs</p>
+        <p className="text-gray-500 dark:text-gray-400 text-sm">Email notification history and logs</p>
       </div>
 
       <div className="card !p-0 overflow-hidden">
         {isLoading ? (
-          <div className="p-6 text-center text-gray-400">Loading...</div>
+          <div className="p-6 text-center text-gray-400 dark:text-gray-500">Loading...</div>
         ) : !data?.length ? (
-          <div className="p-6 text-center text-gray-400">No notifications yet</div>
+          <div className="p-6 text-center text-gray-400 dark:text-gray-500">No notifications yet</div>
         ) : (
-          <div className="divide-y divide-gray-100">
+          <div className="divide-y divide-gray-100 dark:divide-gray-800">
             {data.map((n) => (
-              <div key={n.id} className="p-4 hover:bg-gray-50 transition-colors">
+              <div key={n.id} className="p-4 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors">
                 <div className="flex justify-between items-start">
                   <div>
                     <p className="font-medium text-sm">{typeLabels[n.notificationType] || n.notificationType}</p>
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                       Permit: {n.permit?.permNo} &middot; To: {n.email}
                     </p>
                   </div>
                   <div className="text-right">
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${n.status === 'SENT' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${n.status === 'SENT' ? 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300' : 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'}`}>
                       {n.status}
                     </span>
-                    <p className="text-xs text-gray-400 mt-1">{formatDateTime(n.sentAt)}</p>
+                    <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{formatDateTime(n.sentAt)}</p>
                   </div>
                 </div>
               </div>

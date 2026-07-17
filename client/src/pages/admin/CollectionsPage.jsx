@@ -7,6 +7,7 @@ import { Bar } from 'react-chartjs-2';
 import toast from 'react-hot-toast';
 import { collectionAPI } from '../../services/api';
 import { formatCurrency, formatDate, downloadBlob } from '../../utils/helpers';
+import { useConfirm } from '../../contexts/ConfirmContext';
 import Modal from '../../components/ui/Modal';
 import CollectionForm from '../../components/collections/CollectionForm';
 import StatCard from '../../components/ui/StatCard';
@@ -16,6 +17,7 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
 
 export default function CollectionsPage() {
   const queryClient = useQueryClient();
+  const { confirm } = useConfirm();
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
   const [showForm, setShowForm] = useState(false);
@@ -60,7 +62,21 @@ export default function CollectionsPage() {
       name: 'Actions', cell: (row) => (
         <div className="flex gap-1">
           <button onClick={() => { setEditItem(row); setShowForm(true); }} className="text-primary text-xs hover:underline">Edit</button>
-          <button onClick={() => { if (confirm('Delete?')) deleteMutation.mutate(row.id); }} className="text-red-600 text-xs hover:underline">Delete</button>
+          <button
+            onClick={async () => {
+              const ok = await confirm({
+                type: 'delete',
+                title: 'Delete Collection',
+                message: `Are you sure you want to permanently delete OR ${row.orNumber}?\n\nThis action cannot be undone.`,
+                confirmText: 'Delete',
+                cancelText: 'Cancel',
+              });
+              if (ok) deleteMutation.mutate(row.id);
+            }}
+            className="text-red-600 text-xs hover:underline"
+          >
+            Delete
+          </button>
         </div>
       ), width: '120px',
     },
@@ -76,7 +92,7 @@ export default function CollectionsPage() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold">Collections</h1>
-          <p className="text-gray-500 text-sm">Track permit fee collections and revenue</p>
+          <p className="text-gray-500 dark:text-gray-400 text-sm">Track permit fee collections and revenue</p>
         </div>
         <div className="flex gap-2">
           <button onClick={handleExport} className="btn-secondary text-sm flex items-center gap-1">

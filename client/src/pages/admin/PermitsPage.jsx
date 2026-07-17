@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import DataTable from 'react-data-table-component';
 import { PlusIcon, ArrowUpTrayIcon, ArrowDownTrayIcon, TrashIcon, FunnelIcon } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { permitAPI } from '../../services/api';
 import { formatDate, getStatusBadge, getStatusLabel, downloadBlob } from '../../utils/helpers';
+import { useConfirm } from '../../contexts/ConfirmContext';
 import Modal from '../../components/ui/Modal';
 import PermitForm from '../../components/permits/PermitForm';
 import PermitFilters from '../../components/permits/PermitFilters';
@@ -17,6 +19,8 @@ import { TableSkeleton } from '../../components/ui/Skeleton';
 
 export default function PermitsPage() {
   const queryClient = useQueryClient();
+  const { confirm } = useConfirm();
+  const location = useLocation();
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
   const [filters, setFilters] = useState({});
@@ -30,6 +34,13 @@ export default function PermitsPage() {
   const [selectedRows, setSelectedRows] = useState([]);
   const [showImport, setShowImport] = useState(false);
 
+  useEffect(() => {
+    if (location.state?.openImport) {
+      setShowImport(true);
+      window.history.replaceState({}, document.title);
+    }
+  }, [location.state]);
+
   const { data, isLoading } = useQuery({
     queryKey: ['permits', page, perPage, filters],
     queryFn: () => permitAPI.getAll({ page, limit: perPage, ...filters }).then((r) => r.data),
@@ -37,21 +48,21 @@ export default function PermitsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (id) => permitAPI.delete(id),
-    onSuccess: () => { queryClient.invalidateQueries(['permits']); toast.success('Permit deleted'); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['permits'] }); toast.success('Permit deleted'); },
     onError: (err) => toast.error(err.response?.data?.message || 'Delete failed'),
   });
 
   const bulkDeleteMutation = useMutation({
     mutationFn: (ids) => permitAPI.bulkDelete(ids),
-    onSuccess: () => { queryClient.invalidateQueries(['permits']); setSelectedRows([]); toast.success('Permits deleted'); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['permits'] }); setSelectedRows([]); toast.success('Permits deleted'); },
   });
 
   const sendEmailMutation = useMutation({
     mutationFn: (id) => permitAPI.sendEmail(id),
     onSuccess: () => {
-      queryClient.invalidateQueries(['permits']);
-      queryClient.invalidateQueries(['notificationLogs']);
-      queryClient.invalidateQueries(['adminDashboard']);
+      queryClient.invalidateQueries({ queryKey: ['permits'] });
+      queryClient.invalidateQueries({ queryKey: ['notificationLogs'] });
+      queryClient.invalidateQueries({ queryKey: ['adminDashboard'] });
       setEmailPermit(null);
       setSendingId(null);
       toast.success('Email reminder sent successfully.');
@@ -65,7 +76,7 @@ export default function PermitsPage() {
   const importMutation = useMutation({
     mutationFn: (file) => permitAPI.import(file),
     onSuccess: (res) => {
-      queryClient.invalidateQueries(['permits']);
+      queryClient.invalidateQueries({ queryKey: ['permits'] });
       setShowImport(false);
       const { imported, skipped, errors } = res.data.data;
       toast.success(`Imported: ${imported}, Skipped: ${skipped}, Errors: ${errors.length}`);
@@ -95,8 +106,8 @@ export default function PermitsPage() {
     { name: 'District', selector: (row) => row.district, sortable: true },
     { name: 'Municipality', selector: (row) => row.muniCity, sortable: true, width: '110px' },
     { name: 'Type', selector: (row) => row.typeLd, sortable: true },
-    { name: 'Issued', selector: (row) => formatDate(row.dateIssd), sortable: true, width: '110px' },
-    { name: 'Expires', selector: (row) => formatDate(row.dateExpy), sortable: true, width: '110px' },
+    { name: 'Issued', selector: (row) => formatDate(row.dateIssd), sortable: true, minWidth: '130px', grow: 0.8, wrap: true },
+    { name: 'Expires', selector: (row) => formatDate(row.dateExpy), sortable: true, minWidth: '130px', grow: 0.8, wrap: true },
     {
       name: 'Status',
       cell: (row) => <span className={getStatusBadge(row.status)}>{getStatusLabel(row.status)}</span>,
@@ -119,7 +130,16 @@ export default function PermitsPage() {
         <PermitActions
           permit={row}
           onEdit={(p) => { setEditPermit(p); setShowForm(true); }}
-          onDelete={(p) => { if (confirm('Delete this permit?')) deleteMutation.mutate(p.id); }}
+          onDelete={async (p) => {
+            const ok = await confirm({
+              type: 'delete',
+              title: 'Delete Permit',
+              message: `Are you sure you want to permanently delete permit ${p.permNo}?\n\nThis action cannot be undone.`,
+              confirmText: 'Delete',
+              cancelText: 'Cancel',
+            });
+            if (ok) deleteMutation.mutate(p.id);
+          }}
           onSendEmail={handleSendEmail}
           onRenew={setRenewPermit}
           onView={setViewPermit}
@@ -135,7 +155,7 @@ export default function PermitsPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
           <h1 className="text-2xl font-bold">Permits</h1>
-          <p className="text-gray-500 text-sm">Manage land permits and track expiration</p>
+          <p className="text-gray-500 dark:text-gray-400 text-sm">Manage land permits and track expiration</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => setShowFilters(!showFilters)} className="btn-secondary text-sm flex items-center gap-1">
@@ -148,8 +168,19 @@ export default function PermitsPage() {
             <ArrowDownTrayIcon className="w-4 h-4" /> Export
           </button>
           {selectedRows.length > 0 && (
-            <button onClick={() => { if (confirm(`Delete ${selectedRows.length} permits?`)) bulkDeleteMutation.mutate(selectedRows.map((r) => r.id)); }}
-              className="btn-danger text-sm flex items-center gap-1">
+            <button
+              onClick={async () => {
+                const ok = await confirm({
+                  type: 'delete',
+                  title: 'Delete Permits',
+                  message: `Are you sure you want to permanently delete ${selectedRows.length} selected permit(s)?\n\nThis action cannot be undone.`,
+                  confirmText: 'Delete',
+                  cancelText: 'Cancel',
+                });
+                if (ok) bulkDeleteMutation.mutate(selectedRows.map((r) => r.id));
+              }}
+              className="btn-danger text-sm flex items-center gap-1"
+            >
               <TrashIcon className="w-4 h-4" /> Delete ({selectedRows.length})
             </button>
           )}
@@ -180,8 +211,19 @@ export default function PermitsPage() {
         )}
       </div>
 
-      <Modal isOpen={showForm} onClose={() => { setShowForm(false); setEditPermit(null); }} title={editPermit ? 'Edit Permit' : 'Add Permit'} size="lg">
-        <PermitForm permit={editPermit} onSuccess={() => { setShowForm(false); setEditPermit(null); queryClient.invalidateQueries(['permits']); }} />
+      <Modal isOpen={showForm} onClose={() => { setShowForm(false); setEditPermit(null); }} title={editPermit ? 'Edit Permit' : 'Add Permit'} size="2xl">
+        <PermitForm
+          key={editPermit?.id || 'new'}
+          permit={editPermit}
+          onSuccess={() => {
+            setShowForm(false);
+            setEditPermit(null);
+            queryClient.invalidateQueries({ queryKey: ['permits'] });
+            queryClient.invalidateQueries({ queryKey: ['mapFilter'] });
+            queryClient.invalidateQueries({ queryKey: ['photoStats'] });
+            queryClient.invalidateQueries({ queryKey: ['adminDashboard'] });
+          }}
+        />
       </Modal>
 
       <SendEmailModal
@@ -196,7 +238,7 @@ export default function PermitsPage() {
         isOpen={!!renewPermit}
         onClose={() => setRenewPermit(null)}
         permit={renewPermit}
-        onSuccess={() => { setRenewPermit(null); queryClient.invalidateQueries(['permits']); }}
+        onSuccess={() => { setRenewPermit(null); queryClient.invalidateQueries({ queryKey: ['permits'] }); }}
       />
 
       <PermitViewModal isOpen={!!viewPermit} onClose={() => setViewPermit(null)} permit={viewPermit} />

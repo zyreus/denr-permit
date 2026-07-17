@@ -3,12 +3,13 @@ import { useMutation } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import Modal from '../ui/Modal';
 import { permitAPI } from '../../services/api';
+import { toDateInputValue } from '../../utils/helpers';
 
 export default function RenewPermitModal({ isOpen, onClose, permit, onSuccess }) {
   const { register, handleSubmit } = useForm({
     defaultValues: permit ? {
-      dateIssd: permit.dateIssd ? new Date(permit.dateIssd).toISOString().split('T')[0] : '',
-      dateExpy: permit.dateExpy ? new Date(permit.dateExpy).toISOString().split('T')[0] : '',
+      dateIssd: toDateInputValue(permit.dateIssd),
+      dateExpy: toDateInputValue(permit.dateExpy),
     } : {},
   });
 

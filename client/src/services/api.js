@@ -67,7 +67,32 @@ export const permitAPI = {
   qr: (id) => api.get(`/permits/${id}/qr`),
   verify: (permNo) => api.get(`/permits/verify/${permNo}`),
   renewalHistory: (id) => api.get(`/permits/${id}/renewal-history`),
+  timeline: (id) => api.get(`/permits/${id}/timeline`),
   sendEmail: (id) => api.post(`/permits/${id}/send-email`),
+  getPhotos: (id, params) => api.get(`/permits/${id}/photos`, { params }),
+  uploadPhotos: (id, formData) =>
+    api.post(`/permits/${id}/photos`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
+};
+
+// Map / Geo Tracking
+export const mapAPI = {
+  permits: (params) => api.get('/map/permits', { params }),
+  filter: (params) => api.get('/map/filter', { params }),
+  stats: (params) => api.get('/map/stats', { params }),
+  analytics: (params) => api.get('/map/analytics', { params }),
+  filters: () => api.get('/map/filters'),
+  getById: (id) => api.get(`/map/${id}`),
+  exportExcel: (params) => api.get('/map/export/excel', { params, responseType: 'blob' }),
+  exportGeoJSON: (params) => api.get('/map/export/geojson', { params }),
+  exportKML: (params) => api.get('/map/export/kml', { params, responseType: 'blob' }),
+};
+
+// Photos
+export const photoAPI = {
+  delete: (id) => api.delete(`/photos/${id}`),
+  setPrimary: (id) => api.patch(`/photos/${id}/primary`),
+  stats: () => api.get('/photos/stats'),
+  search: (params) => api.get('/photos/search', { params }),
 };
 
 // Collections
@@ -109,8 +134,25 @@ export const reportAPI = {
   deleteClient: (id) => api.delete(`/reports/clients/${id}`),
 };
 
-// Notifications
+// Notifications (email logs)
 export const notificationAPI = {
   getLogs: (params) => api.get('/notifications/logs', { params }),
   getStats: () => api.get('/notifications/stats'),
+};
+
+// Client in-app notifications
+export const clientNotificationAPI = {
+  list: (params) => api.get('/client/notifications', { params }),
+  unread: () => api.get('/client/notifications/unread'),
+  markRead: (id) => api.patch(`/client/notifications/${id}/read`),
+  markAllRead: () => api.patch('/client/notifications/read-all'),
+  remove: (id) => api.delete(`/client/notifications/${id}`),
+};
+
+// Admin in-app notification management
+export const adminNotificationAPI = {
+  list: (params) => api.get('/admin/notifications', { params }),
+  create: (data) => api.post('/admin/notifications', data),
+  update: (id, data) => api.put(`/admin/notifications/${id}`, data),
+  remove: (id) => api.delete(`/admin/notifications/${id}`),
 };

@@ -17,6 +17,47 @@ enum PermitStatus {
   ACTIVE
   EXPIRING_SOON
   EXPIRED
+  CANCELLED
+  RENEWED
+}
+
+enum PhotoCategory {
+  ESTABLISHMENT
+  INSPECTION_BEFORE
+  INSPECTION_AFTER
+  RENEWAL
+  VIOLATION
+}
+
+enum TimelineEventType {
+  PERMIT_CREATED
+  PERMIT_UPDATED
+  PHOTO_UPLOADED
+  LOCATION_UPDATED
+  INSPECTION
+  RENEWAL
+  EMAIL_REMINDER
+  STATUS_CHANGED
+}
+
+enum AuditAction {
+  LOGIN
+  LOGOUT
+  CREATE_PERMIT
+  UPDATE_PERMIT
+  DELETE_PERMIT
+  BULK_DELETE
+  IMPORT_PERMIT
+  CREATE_COLLECTION
+  UPDATE_COLLECTION
+  DELETE_COLLECTION
+  RENEW_PERMIT
+  UPDATE_PROFILE
+  CHANGE_PASSWORD
+  BACKUP_DB
+  RESTORE_DB
+  UPLOAD_PHOTO
+  DELETE_PHOTO
 }
 
 enum NotificationType {
@@ -38,22 +79,21 @@ enum NotificationStatus {
   PENDING
 }
 
-enum AuditAction {
-  LOGIN
-  LOGOUT
-  CREATE_PERMIT
-  UPDATE_PERMIT
-  DELETE_PERMIT
-  BULK_DELETE
-  IMPORT_PERMIT
-  CREATE_COLLECTION
-  UPDATE_COLLECTION
-  DELETE_COLLECTION
-  RENEW_PERMIT
-  UPDATE_PROFILE
-  CHANGE_PASSWORD
-  BACKUP_DB
-  RESTORE_DB
+enum InAppNotificationType {
+  EXPIRATION_REMINDER
+  EXPIRED_PERMIT
+  RENEWAL_APPROVED
+  RENEWAL_REJECTED
+  INSPECTION_UPDATE
+  ANNOUNCEMENT
+  DOCUMENT_REQUEST
+  SYSTEM
+}
+
+enum InAppNotificationStatus {
+  UNREAD
+  READ
+  ARCHIVED
 }
 
 model User {
@@ -65,6 +105,7 @@ model User {
   district  String?
   createdAt DateTime @default(now()) @map("created_at")
   auditLogs AuditLog[]
+  photos    PermitPhoto[]
 
   @@map("users")
 }
@@ -79,6 +120,7 @@ model Client {
   createdAt     DateTime @default(now()) @map("created_at")
   permits       Permit[]
   auditLogs     AuditLog[]
+  notifications Notification[]
 
   @@map("clients")
 }
@@ -97,6 +139,9 @@ model Permit {
   permHoldr        String?        @map("perm_holdr")
   northings        String?
   eastings         String?
+  latitude         Float?
+  longitude        Float?
+  locationSource   String?        @map("location_source") // UTM | GEOCODED | MANUAL
   remarks          String?        @db.Text
   permNo           String         @unique @map("perm_no")
   proprietor       String?
@@ -112,12 +157,94 @@ model Permit {
   collections      Collection[]
   notificationLogs NotificationLog[]
   renewalHistory   RenewalHistory[]
+  photos           PermitPhoto[]
+  timeline         PermitTimeline[]
+  notifications    Notification[]
 
   @@index([district])
   @@index([status])
   @@index([dateExpy])
   @@index([permNo])
+  @@index([latitude, longitude])
   @@map("permits")
+}
+
+model Notification {
+  id        Int                     @id @default(autoincrement())
+  clientId  Int                     @map("client_id")
+  permitId  Int?                    @map("permit_id")
+  title     String
+  message   String                  @db.Text
+  type      InAppNotificationType
+  status    InAppNotificationStatus @default(UNREAD)
+  isRead    Boolean                 @default(false) @map("is_read")
+  sentBy    String?                 @map("sent_by")
+  createdAt DateTime                @default(now()) @map("created_at")
+  updatedAt DateTime                @updatedAt @map("updated_at")
+
+  client Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  permit Permit? @relation(fields: [permitId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, isRead])
+  @@index([type])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model PermitPhoto {
+  id              Int           @id @default(autoincrement())
+  permitId        Int           @map("permit_id")
+  photoPath       String        @map("photo_path")
+  photoName       String        @map("photo_name")
+  thumbPath       String?       @map("thumb_path")
+  mediumPath      String?       @map("medium_path")
+  largePath       String?       @map("large_path")
+  latitude        Float?
+  longitude       Float?
+  northings       String?
+  eastings        String?
+  capturedAt      DateTime?     @map("captured_at")
+  uploadedBy      Int           @map("uploaded_by")
+  description     String?       @db.Text
+  category        PhotoCategory @default(ESTABLISHMENT)
+  isPrimary       Boolean       @default(false) @map("is_primary")
+  isApproved      Boolean       @default(true) @map("is_approved")
+  cameraModel     String?       @map("camera_model")
+  deviceMake      String?       @map("device_make")
+  gpsAccuracy     Float?        @map("gps_accuracy")
+  imageWidth      Int?          @map("image_width")
+  imageHeight     Int?          @map("image_height")
+  fileSizeBytes   Int?          @map("file_size_bytes")
+  distanceMeters  Float?        @map("distance_meters")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  permit Permit @relation(fields: [permitId], references: [id], onDelete: Cascade)
+  uploader User @relation(fields: [uploadedBy], references: [id], onDelete: Restrict)
+
+  @@index([permitId])
+  @@index([uploadedBy])
+  @@index([isPrimary])
+  @@index([category])
+  @@map("permit_photos")
+}
+
+model PermitTimeline {
+  id        Int               @id @default(autoincrement())
+  permitId  Int               @map("permit_id")
+  eventType TimelineEventType @map("event_type")
+  title     String
+  remarks   String?           @db.Text
+  userName  String?           @map("user_name")
+  userId    Int?              @map("user_id")
+  metadata  String?           @db.Text
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  permit Permit @relation(fields: [permitId], references: [id], onDelete: Cascade)
+
+  @@index([permitId])
+  @@index([createdAt])
+  @@map("permit_timeline")
 }
 
 model Collection {

@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './contexts/AuthContext';
+import { ConfirmProvider } from './contexts/ConfirmContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import DashboardLayout from './layouts/DashboardLayout';
 import LoadingScreen from './components/ui/LoadingScreen';
@@ -16,17 +17,19 @@ import ResetPassword from './pages/auth/ResetPassword';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import PermitsPage from './pages/admin/PermitsPage';
 import CollectionsPage from './pages/admin/CollectionsPage';
+import GeoTrackingPage from './pages/admin/GeoTrackingPage';
 import ReportsPage from './pages/admin/ReportsPage';
 import UsersPage from './pages/admin/UsersPage';
 import ClientsPage from './pages/admin/ClientsPage';
 import AuditLogsPage from './pages/admin/AuditLogsPage';
 import NotificationLogsPage from './pages/admin/NotificationLogsPage';
+import AdminNotificationsPage from './pages/admin/AdminNotificationsPage';
 
 // Client pages
 import ClientDashboard from './pages/client/ClientDashboard';
+import ClientNotificationsPage from './pages/client/ClientNotificationsPage';
 
 // Shared pages
-import NotificationsPage from './pages/shared/NotificationsPage';
 import ProfilePage from './pages/shared/ProfilePage';
 
 // Public pages
@@ -59,11 +62,13 @@ function AppRoutes() {
       }>
         <Route path="dashboard" element={<AdminDashboard />} />
         <Route path="permits" element={<PermitsPage />} />
+        <Route path="geo-tracking" element={<GeoTrackingPage />} />
         <Route path="collections" element={<CollectionsPage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="clients" element={<ClientsPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="notifications" element={<NotificationLogsPage />} />
+        <Route path="notification-center" element={<AdminNotificationsPage />} />
         <Route path="audit-logs" element={<AuditLogsPage />} />
         <Route path="profile" element={<ProfilePage />} />
       </Route>
@@ -75,7 +80,7 @@ function AppRoutes() {
         </ProtectedRoute>
       }>
         <Route path="dashboard" element={<ClientDashboard />} />
-        <Route path="notifications" element={<NotificationsPage />} />
+        <Route path="notifications" element={<ClientNotificationsPage />} />
         <Route path="profile" element={<ProfilePage />} />
       </Route>
 
@@ -89,10 +94,12 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <BrowserRouter>
-          <AppRoutes />
-          <Toaster position="top-right" toastOptions={{ duration: 4000, style: { fontSize: '14px' } }} />
-        </BrowserRouter>
+        <ConfirmProvider>
+          <BrowserRouter>
+            <AppRoutes />
+            <Toaster position="top-right" toastOptions={{ duration: 4000, style: { fontSize: '14px' } }} />
+          </BrowserRouter>
+        </ConfirmProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

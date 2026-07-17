@@ -1,8 +1,10 @@
 import prisma from '../config/database.js';
 import { calculatePermitStatus, parseDate, buildPagination } from '../utils/helpers.js';
 import { createAuditLog } from './auditService.js';
+import { addTimelineEvent } from './timelineService.js';
 import { getEmailReminderStatus } from './notificationService.js';
 import { sendEmail, logNotification, getNotificationMessages } from './emailService.js';
+import { createInAppNotification } from './inAppNotificationService.js';
 import XLSX from 'xlsx';
 import QRCode from 'qrcode';
 import fs from 'fs';
@@ -98,17 +100,50 @@ export const getPermitById = async (id, clientId = null) => {
 
 export const createPermit = async (data, user, ipAddress) => {
   const status = calculatePermitStatus(parseDate(data.dateExpy));
+
+  const createData = {
+    region: data.region || null,
+    penro: data.penro || null,
+    district: data.district || null,
+    cenro: data.cenro || null,
+    muniCity: data.muniCity || null,
+    psgc: data.psgc || null,
+    capDr: data.capDr || null,
+    permHoldr: data.permHoldr || null,
+    northings: data.northings || null,
+    eastings: data.eastings || null,
+    remarks: data.remarks || null,
+    permNo: data.permNo,
+    proprietor: data.proprietor || null,
+    typeLd: data.typeLd || null,
+    dateIssd: parseDate(data.dateIssd),
+    dateExpy: parseDate(data.dateExpy),
+    status,
+    isExpired: status === 'EXPIRED',
+    clientId: data.clientId ? parseInt(data.clientId, 10) : null,
+  };
+
+  if (data.latitude != null && data.latitude !== '') {
+    createData.latitude = parseFloat(data.latitude);
+  }
+  if (data.longitude != null && data.longitude !== '') {
+    createData.longitude = parseFloat(data.longitude);
+  }
+  if (createData.latitude != null && createData.longitude != null) {
+    createData.locationSource = data.locationSource || 'MANUAL';
+  }
+
   const permit = await prisma.permit.create({
-    data: {
-      ...data,
-      dateIssd: parseDate(data.dateIssd),
-      dateExpy: parseDate(data.dateExpy),
-      status,
-      isExpired: status === 'EXPIRED',
-      clientId: data.clientId ? parseInt(data.clientId, 10) : null,
-    },
+    data: createData,
     include: { client: true },
   });
+
+  try {
+    const { ensurePermitCoordinates } = await import('./mapService.js');
+    await ensurePermitCoordinates(permit, { geocode: !(createData.latitude != null) });
+  } catch {
+    /* non-blocking */
+  }
 
   await createAuditLog({
     action: 'CREATE_PERMIT',
@@ -119,13 +154,42 @@ export const createPermit = async (data, user, ipAddress) => {
     userId: user.userType === 'admin' ? user.id : null,
   });
 
-  return permit;
+  await addTimelineEvent({
+    permitId: permit.id,
+    eventType: 'PERMIT_CREATED',
+    title: 'Permit created',
+    remarks: permit.permNo,
+    user,
+  });
+
+  return prisma.permit.findUnique({
+    where: { id: permit.id },
+    include: { client: true, photos: true },
+  });
 };
 
 export const updatePermit = async (id, data, user, ipAddress) => {
-  const updateData = { ...data };
-  if (data.dateIssd) updateData.dateIssd = parseDate(data.dateIssd);
-  if (data.dateExpy) {
+  const allowed = [
+    'region', 'penro', 'district', 'cenro', 'muniCity', 'psgc', 'capDr',
+    'permHoldr', 'northings', 'eastings', 'remarks', 'permNo', 'proprietor', 'typeLd',
+    'locationSource',
+  ];
+  const updateData = {};
+  for (const key of allowed) {
+    if (data[key] !== undefined) updateData[key] = data[key];
+  }
+
+  if (data.latitude !== undefined && data.latitude !== '' && data.latitude != null) {
+    updateData.latitude = parseFloat(data.latitude);
+  }
+  if (data.longitude !== undefined && data.longitude !== '' && data.longitude != null) {
+    updateData.longitude = parseFloat(data.longitude);
+  }
+  if (data.latitude === null) updateData.latitude = null;
+  if (data.longitude === null) updateData.longitude = null;
+
+  if (data.dateIssd !== undefined) updateData.dateIssd = parseDate(data.dateIssd);
+  if (data.dateExpy !== undefined) {
     updateData.dateExpy = parseDate(data.dateExpy);
     updateData.status = calculatePermitStatus(updateData.dateExpy);
     updateData.isExpired = updateData.status === 'EXPIRED';
@@ -140,6 +204,33 @@ export const updatePermit = async (id, data, user, ipAddress) => {
     include: { client: true },
   });
 
+  if (updateData.northings !== undefined || updateData.eastings !== undefined
+    || updateData.latitude !== undefined || updateData.longitude !== undefined) {
+    if (updateData.latitude === undefined && updateData.longitude === undefined
+      && (updateData.northings !== undefined || updateData.eastings !== undefined)) {
+      await prisma.permit.update({
+        where: { id: permit.id },
+        data: { latitude: null, longitude: null, locationSource: null },
+      });
+    }
+    try {
+      const { ensurePermitCoordinates } = await import('./mapService.js');
+      const refreshed = await prisma.permit.findUnique({ where: { id: permit.id } });
+      await ensurePermitCoordinates(
+        refreshed,
+        { geocode: false }
+      );
+      await addTimelineEvent({
+        permitId: permit.id,
+        eventType: 'LOCATION_UPDATED',
+        title: 'Permit location updated',
+        user,
+      });
+    } catch {
+      /* non-blocking */
+    }
+  }
+
   await createAuditLog({
     action: 'UPDATE_PERMIT',
     entityType: 'permit',
@@ -148,7 +239,17 @@ export const updatePermit = async (id, data, user, ipAddress) => {
     userId: user.userType === 'admin' ? user.id : null,
   });
 
-  return permit;
+  await addTimelineEvent({
+    permitId: permit.id,
+    eventType: 'PERMIT_UPDATED',
+    title: 'Permit updated',
+    user,
+  });
+
+  return prisma.permit.findUnique({
+    where: { id: permit.id },
+    include: { client: true, photos: true },
+  });
 };
 
 export const deletePermit = async (id, user, ipAddress) => {
@@ -215,6 +316,17 @@ export const renewPermit = async (id, data, user, ipAddress) => {
     ipAddress,
     userId: user.userType === 'admin' ? user.id : null,
   });
+
+  if (updated.clientId) {
+    await createInAppNotification({
+      clientId: updated.clientId,
+      permitId: permit.id,
+      title: 'Permit Renewed',
+      message: `Dear ${updated.permHoldr || 'Permit Holder'},\n\nYour permit ${updated.permNo} has been successfully renewed.\n\nNew expiration date: ${newExpy ? new Date(newExpy).toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }) : 'N/A'}.\n\nThank you.`,
+      type: 'RENEWAL_APPROVED',
+      sentBy: user.fullname || 'Administrator',
+    });
+  }
 
   if (updated.client?.email) {
     const msg = getNotificationMessages().RENEWAL;
