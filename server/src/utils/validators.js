@@ -23,9 +23,13 @@ export const resetPasswordSchema = z.object({
 export const userSchema = z.object({
   fullname: z.string().min(2, 'Full name is required'),
   email: z.string().email('Invalid email'),
+  username: z.string().optional().nullable(),
   password: z.string().min(6).optional(),
-  role: z.enum(['SUPER_ADMIN', 'DISTRICT_ADMIN', 'CLIENT']).optional(),
+  role: z.enum(['SUPER_ADMIN', 'DISTRICT_ADMIN', 'CLIENT', 'INSPECTOR', 'VIEWER']).optional(),
+  status: z.enum(['ACTIVE', 'INACTIVE', 'SUSPENDED', 'LOCKED']).optional(),
   district: z.string().optional().nullable(),
+  contactNumber: z.string().optional().nullable(),
+  address: z.string().optional().nullable(),
 });
 
 export const clientSchema = z.object({
@@ -53,7 +57,13 @@ export const permitSchema = z.object({
   permNo: z.string().min(1, 'Permit number is required'),
   proprietor: z.string().optional().nullable(),
   typeLd: z.string().optional().nullable(),
-  clientId: z.number().optional().nullable(),
+  userId: z.number().optional().nullable(),
+  clientEmail: z.string().email('Client email is required').optional(),
+  contactNumber: z.string().optional().nullable(),
+  username: z.string().optional().nullable(),
+  latitude: z.number().optional().nullable(),
+  longitude: z.number().optional().nullable(),
+  locationSource: z.string().optional().nullable(),
 });
 
 export const collectionSchema = z.object({

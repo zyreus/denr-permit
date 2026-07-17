@@ -48,8 +48,22 @@ export default function ProfilePage() {
               <label className="label">Email</label>
               <input type="email" className="input-field" {...register('email')} />
             </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="label">Role</label>
+                <input className="input-field bg-gray-50" value={user?.role?.replace('_', ' ') || ''} readOnly />
+              </div>
+              <div>
+                <label className="label">Status</label>
+                <input className="input-field bg-gray-50" value={user?.status || 'ACTIVE'} readOnly />
+              </div>
+            </div>
             {user?.role === 'CLIENT' && (
               <>
+                <div>
+                  <label className="label">Profile Picture URL</label>
+                  <input className="input-field" placeholder="https://..." {...register('profilePicture')} />
+                </div>
                 <div>
                   <label className="label">Contact Number</label>
                   <input className="input-field" {...register('contactNumber')} />

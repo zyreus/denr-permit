@@ -1,13 +1,23 @@
 import prisma from '../config/database.js';
 import { calculatePermitStatus, parseDate, buildPagination } from '../utils/helpers.js';
+import { hashPassword } from '../utils/password.js';
+import { AppError } from '../utils/response.js';
 import { createAuditLog } from './auditService.js';
 import { addTimelineEvent } from './timelineService.js';
 import { getEmailReminderStatus } from './notificationService.js';
-import { sendEmail, logNotification, getNotificationMessages } from './emailService.js';
+import { sendEmail, logNotification, getNotificationMessages, sendWelcomeEmail } from './emailService.js';
 import { createInAppNotification } from './inAppNotificationService.js';
+import { cacheDelPrefix } from '../utils/cache.js';
 import XLSX from 'xlsx';
 import QRCode from 'qrcode';
 import fs from 'fs';
+
+const PERMIT_SORT_FIELDS = new Set([
+  'createdAt', 'updatedAt', 'permNo', 'permHoldr', 'status',
+  'dateIssd', 'dateExpy', 'muniCity', 'district', 'cenro', 'typeLd',
+]);
+
+const clampLimit = (limit, max = 100) => Math.min(Math.max(parseInt(limit, 10) || 10, 1), max);
 
 const buildPermitWhere = (filters, districtFilter) => {
   const where = {};
@@ -32,7 +42,7 @@ const buildPermitWhere = (filters, districtFilter) => {
   if (filters.muniCity) where.muniCity = filters.muniCity;
   if (filters.status) where.status = filters.status;
   if (filters.typeLd) where.typeLd = filters.typeLd;
-  if (filters.clientId) where.clientId = parseInt(filters.clientId, 10);
+  if (filters.userId) where.userId = parseInt(filters.userId, 10);
 
   if (filters.dateIssdFrom || filters.dateIssdTo) {
     where.dateIssd = {};
@@ -52,17 +62,43 @@ const buildPermitWhere = (filters, districtFilter) => {
 export const getPermits = async (query, districtFilter) => {
   const { page = 1, limit = 10, sortBy = 'createdAt', sortOrder = 'desc', ...filters } = query;
   const where = buildPermitWhere(filters, districtFilter);
+  const safeSortBy = PERMIT_SORT_FIELDS.has(sortBy) ? sortBy : 'createdAt';
+  const safeSortOrder = sortOrder === 'asc' ? 'asc' : 'desc';
+  const take = clampLimit(limit);
+  const skip = (Math.max(parseInt(page, 10) || 1, 1) - 1) * take;
 
   const [permits, total] = await Promise.all([
     prisma.permit.findMany({
       where,
-      include: {
-        client: { select: { id: true, fullname: true, email: true } },
-        notificationLogs: { orderBy: { sentAt: 'desc' }, take: 1 },
+      select: {
+        id: true,
+        permNo: true,
+        permHoldr: true,
+        proprietor: true,
+        typeLd: true,
+        status: true,
+        region: true,
+        penro: true,
+        district: true,
+        cenro: true,
+        muniCity: true,
+        dateIssd: true,
+        dateExpy: true,
+        latitude: true,
+        longitude: true,
+        userId: true,
+        createdAt: true,
+        updatedAt: true,
+        user: { select: { id: true, fullname: true, email: true, username: true, role: true, status: true } },
+        notificationLogs: {
+          orderBy: { sentAt: 'desc' },
+          take: 1,
+          select: { id: true, status: true, sentAt: true, notificationType: true },
+        },
       },
-      orderBy: { [sortBy]: sortOrder },
-      skip: (parseInt(page, 10) - 1) * parseInt(limit, 10),
-      take: parseInt(limit, 10),
+      orderBy: { [safeSortBy]: safeSortOrder },
+      skip,
+      take,
     }),
     prisma.permit.count({ where }),
   ]);
@@ -72,22 +108,23 @@ export const getPermits = async (query, districtFilter) => {
     const { notificationLogs, ...rest } = permit;
     return {
       ...rest,
+      client: rest.user,
       lastNotificationLog: lastLog,
       emailReminderStatus: getEmailReminderStatus(permit, lastLog),
     };
   });
 
-  return { permits: enrichedPermits, pagination: buildPagination(page, limit, total) };
+  return { permits: enrichedPermits, pagination: buildPagination(page, take, total) };
 };
 
-export const getPermitById = async (id, clientId = null) => {
+export const getPermitById = async (id, userId = null) => {
   const where = { id: parseInt(id, 10) };
-  if (clientId) where.clientId = clientId;
+  if (userId) where.userId = userId;
 
   const permit = await prisma.permit.findFirst({
     where,
     include: {
-      client: { select: { id: true, fullname: true, email: true, contactNumber: true } },
+      user: { select: { id: true, fullname: true, email: true, username: true, contactNumber: true, role: true, status: true, lastLoginAt: true } },
       collections: { orderBy: { collectionDate: 'desc' } },
       renewalHistory: { orderBy: { renewedAt: 'desc' } },
       notificationLogs: { orderBy: { sentAt: 'desc' }, take: 20 },
@@ -95,11 +132,44 @@ export const getPermitById = async (id, clientId = null) => {
   });
 
   if (!permit) throw new Error('Permit not found');
-  return permit;
+  return { ...permit, client: permit.user };
+};
+
+const generateTemporaryPassword = () => `DENR@${Math.floor(1000 + Math.random() * 9000)}`;
+
+const slugifyUsername = (value) => String(value || '')
+  .toLowerCase()
+  .trim()
+  .replace(/[^a-z0-9]+/g, '.')
+  .replace(/^\.+|\.+$/g, '')
+  .slice(0, 40);
+
+const generateUniqueUsername = async ({ requested, fullname, email }) => {
+  const emailBase = String(email || '').split('@')[0];
+  const base = slugifyUsername(requested || fullname || emailBase) || `client${Math.floor(100 + Math.random() * 900)}`;
+  let candidate = base;
+  let suffix = 1;
+  while (await prisma.user.findUnique({ where: { username: candidate } })) {
+    candidate = `${base}${suffix}`;
+    suffix += 1;
+  }
+  return candidate;
 };
 
 export const createPermit = async (data, user, ipAddress) => {
   const status = calculatePermitStatus(parseDate(data.dateExpy));
+  if (!data.clientEmail) throw new AppError('Client email is required', 400);
+  if (!data.contactNumber) throw new AppError('Contact number is required', 400);
+  const existingUser = await prisma.user.findUnique({ where: { email: data.clientEmail } });
+  if (existingUser) throw new AppError('Client email already exists', 400);
+
+  const tempPassword = generateTemporaryPassword();
+  const hashedPassword = await hashPassword(tempPassword);
+  const username = await generateUniqueUsername({
+    requested: data.username,
+    fullname: data.permHoldr,
+    email: data.clientEmail,
+  });
 
   const createData = {
     region: data.region || null,
@@ -120,7 +190,6 @@ export const createPermit = async (data, user, ipAddress) => {
     dateExpy: parseDate(data.dateExpy),
     status,
     isExpired: status === 'EXPIRED',
-    clientId: data.clientId ? parseInt(data.clientId, 10) : null,
   };
 
   if (data.latitude != null && data.latitude !== '') {
@@ -133,10 +202,32 @@ export const createPermit = async (data, user, ipAddress) => {
     createData.locationSource = data.locationSource || 'MANUAL';
   }
 
-  const permit = await prisma.permit.create({
-    data: createData,
-    include: { client: true },
+  const permit = await prisma.$transaction(async (tx) => {
+    const clientUser = await tx.user.create({
+      data: {
+        fullname: data.permHoldr || data.proprietor || data.clientEmail,
+        email: data.clientEmail,
+        username,
+        password: hashedPassword,
+        role: 'CLIENT',
+        status: 'ACTIVE',
+        contactNumber: data.contactNumber,
+        mustChangePassword: true,
+      },
+    });
+
+    return tx.permit.create({
+      data: { ...createData, userId: clientUser.id },
+      include: { user: true },
+    });
   });
+
+  sendWelcomeEmail({
+    fullname: permit.user?.fullname || permit.permHoldr,
+    email: permit.user?.email,
+    password: tempPassword,
+  });
+  cacheDelPrefix('dashboard:');
 
   try {
     const { ensurePermitCoordinates } = await import('./mapService.js');
@@ -151,7 +242,7 @@ export const createPermit = async (data, user, ipAddress) => {
     entityId: permit.id,
     details: { permNo: permit.permNo },
     ipAddress,
-    userId: user.userType === 'admin' ? user.id : null,
+    userId: user.id,
   });
 
   await addTimelineEvent({
@@ -162,10 +253,11 @@ export const createPermit = async (data, user, ipAddress) => {
     user,
   });
 
-  return prisma.permit.findUnique({
+  const saved = await prisma.permit.findUnique({
     where: { id: permit.id },
-    include: { client: true, photos: true },
+    include: { user: true, photos: true },
   });
+  return { ...saved, client: saved.user };
 };
 
 export const updatePermit = async (id, data, user, ipAddress) => {
@@ -194,14 +286,12 @@ export const updatePermit = async (id, data, user, ipAddress) => {
     updateData.status = calculatePermitStatus(updateData.dateExpy);
     updateData.isExpired = updateData.status === 'EXPIRED';
   }
-  if (data.clientId !== undefined) {
-    updateData.clientId = data.clientId ? parseInt(data.clientId, 10) : null;
-  }
+  if (data.userId !== undefined) updateData.userId = data.userId ? parseInt(data.userId, 10) : null;
 
   const permit = await prisma.permit.update({
     where: { id: parseInt(id, 10) },
     data: updateData,
-    include: { client: true },
+    include: { user: true },
   });
 
   if (updateData.northings !== undefined || updateData.eastings !== undefined
@@ -236,7 +326,7 @@ export const updatePermit = async (id, data, user, ipAddress) => {
     entityType: 'permit',
     entityId: permit.id,
     ipAddress,
-    userId: user.userType === 'admin' ? user.id : null,
+    userId: user.id,
   });
 
   await addTimelineEvent({
@@ -246,10 +336,13 @@ export const updatePermit = async (id, data, user, ipAddress) => {
     user,
   });
 
-  return prisma.permit.findUnique({
+  cacheDelPrefix('dashboard:');
+
+  const saved = await prisma.permit.findUnique({
     where: { id: permit.id },
-    include: { client: true, photos: true },
+    include: { user: true, photos: true },
   });
+  return { ...saved, client: saved.user };
 };
 
 export const deletePermit = async (id, user, ipAddress) => {
@@ -260,8 +353,9 @@ export const deletePermit = async (id, user, ipAddress) => {
     entityId: parseInt(id, 10),
     details: { permNo: permit.permNo },
     ipAddress,
-    userId: user.userType === 'admin' ? user.id : null,
+    userId: user.id,
   });
+  cacheDelPrefix('dashboard:');
   return permit;
 };
 
@@ -275,6 +369,7 @@ export const bulkDeletePermits = async (ids, user, ipAddress) => {
     ipAddress,
     userId: user.id,
   });
+  cacheDelPrefix('dashboard:');
   return result;
 };
 
@@ -296,7 +391,7 @@ export const renewPermit = async (id, data, user, ipAddress) => {
         isExpired: false,
         lastNotification: null,
       },
-      include: { client: true },
+      include: { user: true },
     }),
     prisma.renewalHistory.create({
       data: {
@@ -314,12 +409,12 @@ export const renewPermit = async (id, data, user, ipAddress) => {
     entityId: permit.id,
     details: { oldExpiration: permit.dateExpy, newExpiration: newExpy },
     ipAddress,
-    userId: user.userType === 'admin' ? user.id : null,
+    userId: user.id,
   });
 
-  if (updated.clientId) {
+  if (updated.userId) {
     await createInAppNotification({
-      clientId: updated.clientId,
+      userId: updated.userId,
       permitId: permit.id,
       title: 'Permit Renewed',
       message: `Dear ${updated.permHoldr || 'Permit Holder'},\n\nYour permit ${updated.permNo} has been successfully renewed.\n\nNew expiration date: ${newExpy ? new Date(newExpy).toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }) : 'N/A'}.\n\nThank you.`,
@@ -328,10 +423,10 @@ export const renewPermit = async (id, data, user, ipAddress) => {
     });
   }
 
-  if (updated.client?.email) {
+  if (updated.user?.email) {
     const msg = getNotificationMessages().RENEWAL;
     const result = await sendEmail({
-      to: updated.client.email,
+      to: updated.user.email,
       subject: msg.subject,
       title: msg.title,
       body: msg.body,
@@ -339,7 +434,7 @@ export const renewPermit = async (id, data, user, ipAddress) => {
     });
     await logNotification({
       permitId: permit.id,
-      email: updated.client.email,
+      email: updated.user.email,
       permitHolder: updated.permHoldr,
       subject: msg.subject,
       message: msg.body,
@@ -419,7 +514,7 @@ export const exportPermitsToExcel = async (filters, districtFilter) => {
   const where = buildPermitWhere(filters, districtFilter);
   const permits = await prisma.permit.findMany({
     where,
-    include: { client: { select: { fullname: true, email: true } } },
+    include: { user: { select: { fullname: true, email: true } } },
     orderBy: { createdAt: 'desc' },
   });
 
@@ -429,7 +524,7 @@ export const exportPermitsToExcel = async (filters, districtFilter) => {
     DATE_ISSD: p.dateIssd, DATE_EXPY: p.dateExpy, PERM_HOLDR: p.permHoldr,
     NORTHINGS: p.northings, EASTINGS: p.eastings, REMARKS: p.remarks,
     PERM_NO: p.permNo, PROPRIETOR: p.proprietor, TYPE_LD: p.typeLd,
-    STATUS: p.status, CLIENT: p.client?.fullname || '',
+    STATUS: p.status, CLIENT: p.user?.fullname || '',
   }));
 
   const ws = XLSX.utils.json_to_sheet(data);
@@ -460,17 +555,24 @@ export const globalSearch = async (query, districtFilter) => {
 
 export const getFilterOptions = async (districtFilter) => {
   const where = districtFilter ? { district: districtFilter } : {};
-  const permits = await prisma.permit.findMany({ where, select: {
-    region: true, penro: true, district: true, cenro: true, muniCity: true, typeLd: true,
-  }});
 
-  const unique = (arr) => [...new Set(arr.filter(Boolean))].sort();
+  const [regions, penros, districts, cenros, municipalities, landTypes] = await Promise.all([
+    prisma.permit.findMany({ where, distinct: ['region'], select: { region: true }, orderBy: { region: 'asc' } }),
+    prisma.permit.findMany({ where, distinct: ['penro'], select: { penro: true }, orderBy: { penro: 'asc' } }),
+    prisma.permit.findMany({ where, distinct: ['district'], select: { district: true }, orderBy: { district: 'asc' } }),
+    prisma.permit.findMany({ where, distinct: ['cenro'], select: { cenro: true }, orderBy: { cenro: 'asc' } }),
+    prisma.permit.findMany({ where, distinct: ['muniCity'], select: { muniCity: true }, orderBy: { muniCity: 'asc' } }),
+    prisma.permit.findMany({ where, distinct: ['typeLd'], select: { typeLd: true }, orderBy: { typeLd: 'asc' } }),
+  ]);
+
+  const pick = (rows, key) => rows.map((r) => r[key]).filter(Boolean);
+
   return {
-    regions: unique(permits.map((p) => p.region)),
-    penros: unique(permits.map((p) => p.penro)),
-    districts: unique(permits.map((p) => p.district)),
-    cenros: unique(permits.map((p) => p.cenro)),
-    municipalities: unique(permits.map((p) => p.muniCity)),
-    landTypes: unique(permits.map((p) => p.typeLd)),
+    regions: pick(regions, 'region'),
+    penros: pick(penros, 'penro'),
+    districts: pick(districts, 'district'),
+    cenros: pick(cenros, 'cenro'),
+    municipalities: pick(municipalities, 'muniCity'),
+    landTypes: pick(landTypes, 'typeLd'),
   };
 };

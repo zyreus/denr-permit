@@ -25,8 +25,8 @@ const mapSelect = {
   longitude: true,
   locationSource: true,
   remarks: true,
-  clientId: true,
-  client: { select: { id: true, fullname: true, email: true, contactNumber: true } },
+  userId: true,
+  user: { select: { id: true, fullname: true, email: true, contactNumber: true } },
   photos: {
     where: { isPrimary: true },
     take: 1,
@@ -192,6 +192,7 @@ const decoratePermit = async (permit, { geocode = false, hasInspection = false }
 
   return {
     ...rest,
+    client: rest.user,
     latitude: coords?.latitude ?? permit.latitude,
     longitude: coords?.longitude ?? permit.longitude,
     locationSource: coords?.locationSource ?? permit.locationSource,
@@ -337,7 +338,7 @@ export const getMapPermitDetail = async (id, districtFilter) => {
   const permit = await prisma.permit.findUnique({
     where: { id },
     include: {
-      client: { select: { id: true, fullname: true, email: true, contactNumber: true, address: true } },
+      user: { select: { id: true, fullname: true, email: true, contactNumber: true, address: true } },
       collections: { orderBy: { collectionDate: 'desc' }, take: 50 },
       notificationLogs: { orderBy: { sentAt: 'desc' }, take: 50 },
       renewalHistory: { orderBy: { renewedAt: 'desc' } },
@@ -377,6 +378,7 @@ export const getMapPermitDetail = async (id, districtFilter) => {
 
   return {
     ...permit,
+    client: permit.user,
     latitude: lat,
     longitude: lng,
     locationSource: coords?.locationSource ?? permit.locationSource,

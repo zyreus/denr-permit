@@ -1,5 +1,5 @@
 import * as reportService from '../services/reportService.js';
-import { asyncHandler, sendSuccess } from '../utils/response.js';
+import { asyncHandler, sendSuccess, AppError } from '../utils/response.js';
 import prisma from '../config/database.js';
 import { hashPassword } from '../utils/password.js';
 import { sanitizeUser } from '../utils/helpers.js';
@@ -70,7 +70,7 @@ export const exportReport = asyncHandler(async (req, res) => {
 // User management
 export const getUsers = asyncHandler(async (req, res) => {
   const users = await prisma.user.findMany({
-    select: { id: true, fullname: true, email: true, role: true, district: true, createdAt: true },
+    select: { id: true, fullname: true, email: true, username: true, role: true, status: true, district: true, createdAt: true },
     orderBy: { createdAt: 'desc' },
   });
   sendSuccess(res, users);
@@ -104,26 +104,23 @@ export const deleteUser = asyncHandler(async (req, res) => {
 
 // Client management
 export const getClients = asyncHandler(async (req, res) => {
-  const clients = await prisma.client.findMany({
-    select: { id: true, fullname: true, email: true, contactNumber: true, address: true, createdAt: true },
+  const clients = await prisma.user.findMany({
+    where: { role: 'CLIENT' },
+    select: { id: true, fullname: true, email: true, username: true, contactNumber: true, address: true, status: true, createdAt: true },
     orderBy: { createdAt: 'desc' },
   });
   sendSuccess(res, clients);
 });
 
 export const createClient = asyncHandler(async (req, res) => {
-  const { fullname, email, password, contactNumber, address } = req.body;
-  const hashed = await hashPassword(password);
-  const client = await prisma.client.create({
-    data: { fullname, email, password: hashed, contactNumber, address },
-  });
-  sendSuccess(res, sanitizeUser(client), 'Client created', 201);
+  throw new AppError('Client accounts are created automatically when adding a permit', 400);
 });
 
 export const updateClient = asyncHandler(async (req, res) => {
   const data = { ...req.body };
-  if (data.password) data.password = await hashPassword(data.password);
-  const client = await prisma.client.update({
+  delete data.password;
+  delete data.role;
+  const client = await prisma.user.update({
     where: { id: parseInt(req.params.id, 10) },
     data,
   });
@@ -131,6 +128,5 @@ export const updateClient = asyncHandler(async (req, res) => {
 });
 
 export const deleteClient = asyncHandler(async (req, res) => {
-  await prisma.client.delete({ where: { id: parseInt(req.params.id, 10) } });
-  sendSuccess(res, null, 'Client deleted');
+  throw new AppError('Deactivate client users from User Management instead of deleting them here', 400);
 });

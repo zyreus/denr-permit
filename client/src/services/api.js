@@ -134,6 +134,17 @@ export const reportAPI = {
   deleteClient: (id) => api.delete(`/reports/clients/${id}`),
 };
 
+// Unified Users
+export const usersAPI = {
+  list: (params) => api.get('/users', { params }),
+  get: (id) => api.get(`/users/${id}`),
+  create: (data) => api.post('/users', data),
+  update: (id, data) => api.patch(`/users/${id}`, data),
+  changeRole: (id, role) => api.patch(`/users/${id}/role`, { role }),
+  resetPassword: (id) => api.patch(`/users/${id}/reset-password`),
+  remove: (id) => api.delete(`/users/${id}`),
+};
+
 // Notifications (email logs)
 export const notificationAPI = {
   getLogs: (params) => api.get('/notifications/logs', { params }),

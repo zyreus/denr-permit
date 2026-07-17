@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Tab } from '@headlessui/react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
 import Modal from '../ui/Modal';
 import { formatDate, formatDateTime, getStatusBadge, getStatusLabel, getDaysUntilExpiry, isAdmin } from '../../utils/helpers';
 import PermitPhotosPanel from '../geo/PermitPhotosPanel';
 import { useAuth } from '../../contexts/AuthContext';
-import { permitAPI, dashboardAPI } from '../../services/api';
+import { permitAPI, dashboardAPI, usersAPI } from '../../services/api';
+import { useConfirm } from '../../contexts/ConfirmContext';
 
 function classNames(...classes) {
   return classes.filter(Boolean).join(' ');
@@ -48,6 +50,8 @@ function NotificationsPanel({ logs }) {
 
 export default function PermitViewModal({ isOpen, onClose, permit, clientView = false }) {
   const { user } = useAuth();
+  const { confirm } = useConfirm();
+  const queryClient = useQueryClient();
   const [galleryOpen, setGalleryOpen] = useState(false);
   const permitId = permit?.id;
 
@@ -68,6 +72,22 @@ export default function PermitViewModal({ isOpen, onClose, permit, clientView = 
 
   const daysLeft = getDaysUntilExpiry(permit.dateExpy);
   const canManagePhotos = isAdmin(user?.role) && !clientView;
+  const linkedUser = permit.user || permit.client;
+
+  const resetMutation = useMutation({
+    mutationFn: (id) => usersAPI.resetPassword(id),
+    onSuccess: (res) => toast.success(`Temporary password: ${res.data.data.temporaryPassword}`),
+    onError: (err) => toast.error(err.response?.data?.message || 'Reset failed'),
+  });
+
+  const deactivateMutation = useMutation({
+    mutationFn: (id) => usersAPI.update(id, { status: 'INACTIVE' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['permits'] });
+      toast.success('User deactivated');
+    },
+    onError: (err) => toast.error(err.response?.data?.message || 'Deactivate failed'),
+  });
 
   const fields = [
     ['Permit Number', permit.permNo],
@@ -91,7 +111,7 @@ export default function PermitViewModal({ isOpen, onClose, permit, clientView = 
 
   if (!clientView) {
     fields.splice(14, 0,
-      ['Client Email', permit.client?.email || 'N/A'],
+      ['Client Email', linkedUser?.email || 'N/A'],
       ['Latitude', permit.latitude],
       ['Longitude', permit.longitude],
       ['Location Source', permit.locationSource],
@@ -129,6 +149,47 @@ export default function PermitViewModal({ isOpen, onClose, permit, clientView = 
             </span>
           )}
         </div>
+
+        {!clientView && linkedUser && (
+          <div className="card !p-4 border border-gray-100 dark:border-gray-800">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+              <div>
+                <p className="text-xs text-gray-500 dark:text-gray-400">Linked User</p>
+                <p className="font-semibold text-gray-900 dark:text-gray-100">{linkedUser.fullname}</p>
+                <p className="text-sm text-gray-600 dark:text-gray-300">{linkedUser.email}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Username: {linkedUser.username || 'N/A'} · Role: {linkedUser.role || 'CLIENT'} · Status: {linkedUser.status || 'ACTIVE'} · Last Login: {linkedUser.lastLoginAt ? formatDateTime(linkedUser.lastLoginAt) : 'Never'}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <a href={`/admin/users?q=${encodeURIComponent(linkedUser.email)}`} className="btn-secondary text-xs">View User</a>
+                <button
+                  type="button"
+                  className="btn-secondary text-xs"
+                  onClick={async () => {
+                    const ok = await confirm({ type: 'warning', title: 'Reset Password', message: `Reset password for ${linkedUser.fullname}?`, confirmText: 'Reset' });
+                    if (ok) resetMutation.mutate(linkedUser.id);
+                  }}
+                >
+                  Reset Password
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger text-xs"
+                  onClick={async () => {
+                    const ok = await confirm({ type: 'warning', title: 'Deactivate User', message: `Deactivate ${linkedUser.fullname}?`, confirmText: 'Deactivate' });
+                    if (ok) deactivateMutation.mutate(linkedUser.id);
+                  }}
+                >
+                  Deactivate
+                </button>
+                <button type="button" className="btn-secondary text-xs" onClick={() => resetMutation.mutate(linkedUser.id)}>
+                  Send Credentials
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         <Tab.Group key={clientView ? 'client' : 'admin'}>
           <Tab.List className="flex flex-wrap gap-1 border-b border-gray-100 dark:border-gray-800 pb-2">

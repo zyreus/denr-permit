@@ -6,7 +6,8 @@ import {
   HomeIcon, DocumentTextIcon, ChartBarIcon,
   UsersIcon, BellIcon, Cog6ToothIcon, ArrowRightOnRectangleIcon,
   Bars3Icon, XMarkIcon, SunIcon, MoonIcon,
-  ClipboardDocumentListIcon, UserGroupIcon, MapIcon, MegaphoneIcon,
+  ClipboardDocumentListIcon, MapIcon, MegaphoneIcon,
+  ChevronLeftIcon, ChevronRightIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../contexts/AuthContext';
 import { useConfirm } from '../contexts/ConfirmContext';
@@ -18,7 +19,6 @@ const adminLinks = [
   { to: '/admin/permits', label: 'Permits', icon: DocumentTextIcon },
   { to: '/admin/geo-tracking', label: 'Geo Tracking', icon: MapIcon },
   { to: '/admin/reports', label: 'Reports', icon: ChartBarIcon },
-  { to: '/admin/clients', label: 'Clients', icon: UserGroupIcon },
   { to: '/admin/notification-center', label: 'Notifications', icon: MegaphoneIcon },
   { to: '/admin/notifications', label: 'Notification Logs', icon: BellIcon },
   { to: '/admin/audit-logs', label: 'Audit Logs', icon: ClipboardDocumentListIcon, superOnly: true },
@@ -37,6 +37,7 @@ export default function DashboardLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const isClient = user?.role === 'CLIENT';
   const links = (isClient ? clientLinks : adminLinks).filter(
@@ -78,23 +79,32 @@ export default function DashboardLayout() {
       </AnimatePresence>
 
       {/* Sidebar */}
-      <aside className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 transform transition-transform duration-200 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
+      <aside className={`fixed lg:sticky lg:top-0 lg:h-screen inset-y-0 left-0 z-50 w-64 ${sidebarCollapsed ? 'lg:w-0 lg:border-r-0' : 'lg:w-64'} bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 transform transition-all duration-200 overflow-hidden ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
         <div className="flex flex-col h-full">
-          <div className="p-5 border-b border-gray-100 dark:border-gray-800">
+          <div className="p-5 border-b border-gray-100 dark:border-gray-800 shrink-0">
             <div className="flex items-center gap-3">
               <img
                 src="/denr-logo.png"
                 alt="DENR"
                 className="w-10 h-10 object-contain flex-shrink-0"
               />
-              <div>
+              <div className="min-w-0">
                 <h1 className="font-bold text-sm text-gray-900 dark:text-gray-100 leading-tight">Permit System</h1>
                 <p className="text-xs text-gray-500 dark:text-gray-400">Monitoring Portal</p>
               </div>
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(true)}
+                className="ml-auto hidden lg:flex w-8 h-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
+                aria-label="Hide sidebar"
+                title="Hide sidebar"
+              >
+                <ChevronLeftIcon className="w-5 h-5" />
+              </button>
             </div>
           </div>
 
-          <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+          <nav className="flex-1 p-3 space-y-1 overflow-hidden">
             {links.map((link) => {
               const active = location.pathname.startsWith(link.to);
               const showBadge = link.badge && unreadCount > 0;
@@ -117,7 +127,7 @@ export default function DashboardLayout() {
             })}
           </nav>
 
-          <div className="p-3 border-t border-gray-100 dark:border-gray-800">
+          <div className="mt-auto p-3 border-t border-gray-100 dark:border-gray-800 shrink-0">
             <button onClick={handleLogout} className="sidebar-link sidebar-link-inactive w-full text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300">
               <ArrowRightOnRectangleIcon className="w-5 h-5" />
               Logout
@@ -132,6 +142,15 @@ export default function DashboardLayout() {
           <div className="flex items-center gap-3">
             <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200">
               {sidebarOpen ? <XMarkIcon className="w-5 h-5" /> : <Bars3Icon className="w-5 h-5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              className="hidden lg:flex p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200"
+              aria-label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+              title={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+            >
+              {sidebarCollapsed ? <ChevronRightIcon className="w-5 h-5" /> : <ChevronLeftIcon className="w-5 h-5" />}
             </button>
             <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 hidden sm:block">
               {links.find((l) => location.pathname.startsWith(l.to))?.label || 'Dashboard'}

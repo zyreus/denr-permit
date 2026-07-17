@@ -12,6 +12,10 @@ const ProtectedRoute = ({ children, roles }) => {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
+  if (user.mustChangePassword && location.pathname !== '/force-change-password') {
+    return <Navigate to="/force-change-password" replace />;
+  }
+
   if (roles && !roles.includes(user.role)) {
     const redirect = user.role === 'CLIENT' ? '/client/dashboard' : '/admin/dashboard';
     return <Navigate to={redirect} replace />;

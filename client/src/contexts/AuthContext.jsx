@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { authAPI } from '../services/api';
 
 const AuthContext = createContext(null);
@@ -28,15 +28,16 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => { loadUser(); }, [loadUser]);
 
-  const login = async (credentials) => {
+  const login = useCallback(async (credentials) => {
     const { data } = await authAPI.login(credentials);
     localStorage.setItem('accessToken', data.data.accessToken);
     localStorage.setItem('refreshToken', data.data.refreshToken);
-    setUser(data.data.user);
-    return data.data.user;
-  };
+    const nextUser = { ...data.data.user, mustChangePassword: data.data.mustChangePassword };
+    setUser(nextUser);
+    return nextUser;
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       const refreshToken = localStorage.getItem('refreshToken');
       await authAPI.logout({ refreshToken });
@@ -45,12 +46,17 @@ export const AuthProvider = ({ children }) => {
     localStorage.clear();
     if (theme !== null) localStorage.setItem('darkMode', theme);
     setUser(null);
-  };
+  }, []);
 
-  const toggleDarkMode = () => setDarkMode((prev) => !prev);
+  const toggleDarkMode = useCallback(() => setDarkMode((prev) => !prev), []);
+
+  const value = useMemo(
+    () => ({ user, loading, login, logout, darkMode, toggleDarkMode, setUser }),
+    [user, loading, login, logout, darkMode, toggleDarkMode]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, darkMode, toggleDarkMode, setUser }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,8 +1,16 @@
 import prisma from '../config/database.js';
 import { getEmailStats } from './notificationService.js';
 import { resolveCoordinates } from '../utils/geo.js';
+import { cached, cacheDelPrefix } from '../utils/cache.js';
+
+export const invalidateDashboardCache = () => cacheDelPrefix('dashboard:');
 
 export const getAdminDashboard = async (districtFilter) => {
+  const cacheKey = `dashboard:admin:${districtFilter || 'all'}`;
+  return cached(cacheKey, 60_000, () => buildAdminDashboard(districtFilter));
+};
+
+const buildAdminDashboard = async (districtFilter) => {
   const permitWhere = districtFilter ? { district: districtFilter } : {};
 
   const today = new Date();
@@ -16,10 +24,11 @@ export const getAdminDashboard = async (districtFilter) => {
     renewedPermits,
     cancelledPermits,
     permitTypes,
-    permitStatus,
     municipalityStats,
     recentExpiring,
     recentActivity,
+    emailStats,
+    mapPermits,
   ] = await Promise.all([
     prisma.permit.count({ where: permitWhere }),
     prisma.permit.count({ where: { ...permitWhere, status: 'ACTIVE' } }),
@@ -28,7 +37,6 @@ export const getAdminDashboard = async (districtFilter) => {
     prisma.permit.count({ where: { ...permitWhere, status: 'RENEWED' } }),
     prisma.permit.count({ where: { ...permitWhere, status: 'CANCELLED' } }),
     prisma.permit.groupBy({ by: ['typeLd'], where: permitWhere, _count: true }),
-    prisma.permit.groupBy({ by: ['status'], where: permitWhere, _count: true }),
     prisma.permit.groupBy({
       by: ['muniCity'],
       where: permitWhere,
@@ -51,7 +59,7 @@ export const getAdminDashboard = async (districtFilter) => {
         muniCity: true,
         dateExpy: true,
         status: true,
-        client: { select: { email: true } },
+        user: { select: { email: true } },
       },
     }),
     prisma.auditLog.findMany({
@@ -68,30 +76,30 @@ export const getAdminDashboard = async (districtFilter) => {
       },
       orderBy: { createdAt: 'desc' },
       take: 10,
-      include: {
+      select: {
+        id: true,
+        action: true,
+        details: true,
+        createdAt: true,
         user: { select: { fullname: true } },
-        client: { select: { fullname: true } },
       },
     }),
+    getEmailStats(districtFilter),
+    prisma.permit.findMany({
+      where: permitWhere,
+      select: {
+        id: true,
+        permNo: true,
+        status: true,
+        latitude: true,
+        longitude: true,
+        northings: true,
+        eastings: true,
+        muniCity: true,
+      },
+      take: 100,
+    }),
   ]);
-
-  const emailStats = await getEmailStats(districtFilter);
-
-  // Map preview markers (limit for performance)
-  const mapPermits = await prisma.permit.findMany({
-    where: permitWhere,
-    select: {
-      id: true,
-      permNo: true,
-      status: true,
-      latitude: true,
-      longitude: true,
-      northings: true,
-      eastings: true,
-      muniCity: true,
-    },
-    take: 100,
-  });
 
   const mapMarkers = mapPermits
     .map((p) => {
@@ -127,7 +135,6 @@ export const getAdminDashboard = async (districtFilter) => {
     DELETE_PHOTO: 'Photo Deleted',
   };
 
-  // Also pull recent email reminders into activities style list
   const emailActivities = (emailStats.recentEmailActivity || []).slice(0, 5).map((log) => ({
     id: `email-${log.id}`,
     action: 'EMAIL_REMINDER',
@@ -142,7 +149,7 @@ export const getAdminDashboard = async (districtFilter) => {
       id: a.id,
       action: a.action,
       label: activityLabels[a.action] || a.action.replace(/_/g, ' '),
-      userName: a.user?.fullname || a.client?.fullname || 'System',
+      userName: a.user?.fullname || 'System',
       createdAt: a.createdAt,
       details: a.details,
     })),
@@ -185,10 +192,10 @@ export const getAdminDashboard = async (districtFilter) => {
   };
 };
 
-export const getClientDashboard = async (clientId) => {
+export const getClientDashboard = async (userId) => {
   const [permits, recentNotifications, unreadCount] = await Promise.all([
     prisma.permit.findMany({
-      where: { clientId },
+      where: { userId },
       include: {
         renewalHistory: { orderBy: { renewedAt: 'desc' }, take: 5 },
         notificationLogs: { orderBy: { sentAt: 'desc' }, take: 10 },
@@ -196,14 +203,14 @@ export const getClientDashboard = async (clientId) => {
       orderBy: { dateExpy: 'asc' },
     }),
     prisma.notification.findMany({
-      where: { clientId },
+      where: { userId },
       include: {
         permit: { select: { id: true, permNo: true, dateExpy: true, status: true } },
       },
       orderBy: { createdAt: 'desc' },
       take: 5,
     }),
-    prisma.notification.count({ where: { clientId, isRead: false } }),
+    prisma.notification.count({ where: { userId, isRead: false } }),
   ]);
 
   return { permits, recentNotifications, unreadCount };
@@ -212,7 +219,7 @@ export const getClientDashboard = async (clientId) => {
 export const getNotifications = async (user, limit = 20) => {
   if (user.role === 'CLIENT') {
     const permits = await prisma.permit.findMany({
-      where: { clientId: user.id },
+      where: { userId: user.id },
       select: { id: true },
     });
     const permitIds = permits.map((p) => p.id);
@@ -252,7 +259,6 @@ export const getAuditLogs = async (query) => {
       where,
       include: {
         user: { select: { fullname: true, email: true } },
-        client: { select: { fullname: true, email: true } },
       },
       orderBy: { createdAt: 'desc' },
       skip: (parseInt(page, 10) - 1) * parseInt(limit, 10),

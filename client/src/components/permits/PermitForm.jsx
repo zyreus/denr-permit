@@ -1,11 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useDropzone } from 'react-dropzone';
 import exifr from 'exifr';
 import toast from 'react-hot-toast';
 import { CameraIcon, PhotoIcon, XMarkIcon, MapPinIcon } from '@heroicons/react/24/outline';
-import { permitAPI, reportAPI } from '../../services/api';
+import { permitAPI } from '../../services/api';
 import { toDateInputValue } from '../../utils/helpers';
 import { latLngToUtm } from '../../utils/geo';
 import PermitLocationPicker from './PermitLocationPicker';
@@ -24,7 +24,10 @@ function getDefaultValues(permit) {
     ...permit,
     dateIssd: toDateInputValue(permit.dateIssd),
     dateExpy: toDateInputValue(permit.dateExpy),
-    clientId: permit.clientId ?? '',
+    userId: permit.userId ?? '',
+    clientEmail: permit.user?.email || permit.client?.email || '',
+    contactNumber: permit.user?.contactNumber || permit.client?.contactNumber || '',
+    username: permit.user?.username || permit.client?.username || '',
     latitude: permit.latitude ?? '',
     longitude: permit.longitude ?? '',
     locationSource: permit.locationSource || '',
@@ -52,11 +55,6 @@ export default function PermitForm({ permit, onSuccess }) {
   const longitude = watch('longitude');
   const northings = watch('northings');
   const eastings = watch('eastings');
-
-  const { data: clients } = useQuery({
-    queryKey: ['clients'],
-    queryFn: () => reportAPI.clients().then((r) => r.data.data),
-  });
 
   const applyLatLng = useCallback((lat, lng, extras = {}) => {
     const utm = latLngToUtm(lat, lng);
@@ -153,7 +151,7 @@ export default function PermitForm({ permit, onSuccess }) {
     try {
       const payload = {
         ...data,
-        clientId: data.clientId ? parseInt(data.clientId, 10) : null,
+        userId: data.userId ? parseInt(data.userId, 10) : null,
         dateIssd: data.dateIssd || null,
         dateExpy: data.dateExpy || null,
         latitude: data.latitude !== '' && data.latitude != null ? parseFloat(data.latitude) : null,
@@ -259,11 +257,27 @@ export default function PermitForm({ permit, onSuccess }) {
           </div>
         ))}
         <div>
-          <label className="label">Client</label>
-          <select className="input-field" {...register('clientId')}>
-            <option value="">No client assigned</option>
-            {clients?.map((c) => <option key={c.id} value={c.id}>{c.fullname} ({c.email})</option>)}
-          </select>
+          <label className="label">Client Email *</label>
+          <input
+            type="email"
+            className="input-field"
+            disabled={Boolean(permit)}
+            {...register('clientEmail', !permit ? { required: 'Client email is required' } : {})}
+          />
+          {errors.clientEmail && <p className="text-red-500 text-xs mt-1">{errors.clientEmail.message}</p>}
+        </div>
+        <div>
+          <label className="label">Contact Number *</label>
+          <input
+            className="input-field"
+            disabled={Boolean(permit)}
+            {...register('contactNumber', !permit ? { required: 'Contact number is required' } : {})}
+          />
+          {errors.contactNumber && <p className="text-red-500 text-xs mt-1">{errors.contactNumber.message}</p>}
+        </div>
+        <div>
+          <label className="label">Username (optional)</label>
+          <input className="input-field" disabled={Boolean(permit)} {...register('username')} />
         </div>
       </div>
 

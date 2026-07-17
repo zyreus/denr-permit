@@ -233,7 +233,7 @@ export default function PermitPhotosPanel({
             {photos.map((photo, idx) => (
               <div key={photo.id} className="border border-gray-100 dark:border-gray-800 rounded-lg overflow-hidden">
                 <button type="button" className="w-full" onClick={() => { setGalleryIndex(idx); setGalleryOpen(true); }}>
-                  <img src={mediaUrl(photo.thumbPath || photo.photoPath)} alt={photo.photoName} className="w-full h-32 object-cover" />
+                  <img src={mediaUrl(photo.thumbPath || photo.photoPath)} alt={photo.photoName} className="w-full h-32 object-cover" loading="lazy" decoding="async" />
                 </button>
                 <div className="p-2 text-xs space-y-1">
                   {photo.isPrimary && <span className="text-primary font-semibold">Primary</span>}
@@ -309,7 +309,7 @@ export default function PermitPhotosPanel({
                   >
                     <Popup>
                       <div className="text-xs space-y-1">
-                        <img src={mediaUrl(p.thumbPath || p.photoPath)} alt="" className="w-28 h-20 object-cover rounded" />
+                        <img src={mediaUrl(p.thumbPath || p.photoPath)} alt="" className="w-28 h-20 object-cover rounded" loading="lazy" decoding="async" />
                         <p>{formatDateTime(p.capturedAt)}</p>
                         <p>{p.description || p.photoName}</p>
                         <p>{p.latitude}, {p.longitude}</p>

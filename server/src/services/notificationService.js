@@ -16,7 +16,7 @@ import {
   buildExpirationMessage,
 } from './inAppNotificationService.js';
 
-export const getPermitEmail = (permit) => permit.client?.email;
+export const getPermitEmail = (permit) => permit.user?.email;
 
 export const getEmailReminderStatus = (permit, lastLog) => {
   if (lastLog?.status === 'SENT') return 'sent';
@@ -27,7 +27,7 @@ export const getEmailReminderStatus = (permit, lastLog) => {
 export const sendManualReminder = async (permitId, user, ipAddress) => {
   const permit = await prisma.permit.findUnique({
     where: { id: parseInt(permitId, 10) },
-    include: { client: true },
+    include: { user: true },
   });
 
   if (!permit) throw new Error('Permit not found');
@@ -41,7 +41,7 @@ export const sendManualReminder = async (permitId, user, ipAddress) => {
 
   // In-app notification always (even if email fails)
   let inApp = null;
-  if (permit.clientId) {
+  if (permit.userId) {
     inApp = await createExpirationInAppNotification(
       permit,
       daysUntil,
@@ -176,21 +176,29 @@ export const getEmailStats = async (districtFilter) => {
     where: {
       ...permitWhere,
       status: { in: ['EXPIRING_SOON', 'EXPIRED'] },
-      clientId: { not: null },
+      userId: { not: null },
     },
     select: { id: true },
   });
 
   let pendingReminders = 0;
-  for (const p of needsReminderPermits) {
-    const lastSent = await prisma.notificationLog.findFirst({
-      where: { permitId: p.id, status: 'SENT' },
+  if (needsReminderPermits.length > 0) {
+    const ids = needsReminderPermits.map((p) => p.id);
+    const recentLogs = await prisma.notificationLog.findMany({
+      where: { permitId: { in: ids }, status: 'SENT' },
       orderBy: { sentAt: 'desc' },
+      select: { permitId: true, sentAt: true },
     });
-    if (!lastSent) pendingReminders++;
-    else {
-      const daysSince = Math.floor((Date.now() - lastSent.sentAt.getTime()) / (1000 * 60 * 60 * 24));
-      if (daysSince >= 7) pendingReminders++;
+    const lastSentByPermit = new Map();
+    for (const log of recentLogs) {
+      if (!lastSentByPermit.has(log.permitId)) {
+        lastSentByPermit.set(log.permitId, log.sentAt);
+      }
+    }
+    const weekMs = 7 * 24 * 60 * 60 * 1000;
+    for (const p of needsReminderPermits) {
+      const lastSent = lastSentByPermit.get(p.id);
+      if (!lastSent || Date.now() - lastSent.getTime() >= weekMs) pendingReminders++;
     }
   }
 
@@ -216,14 +224,14 @@ export const sendAutomatedReminder = async (permit, notificationType) => {
 
   // Always create in-app when client is linked (even without email)
   let inApp = null;
-  if (permit.clientId) {
+  if (permit.userId) {
     const mapped = mapEmailTypeToInApp(notificationType);
     if (mapped.inAppType === 'EXPIRED_PERMIT' || mapped.inAppType === 'EXPIRATION_REMINDER') {
       inApp = await createExpirationInAppNotification(permit, daysUntil, 'System');
     } else {
       const built = buildExpirationMessage(permit, daysUntil);
       inApp = await createInAppNotification({
-        clientId: permit.clientId,
+        userId: permit.userId,
         permitId: permit.id,
         title: built.title,
         message: built.message,
@@ -243,7 +251,7 @@ export const sendAutomatedReminder = async (permit, notificationType) => {
       notificationType,
       status: 'SENT',
     });
-    if (permit.clientId) {
+    if (permit.userId) {
       await prisma.permit.update({
         where: { id: permit.id },
         data: { lastNotification: new Date() },

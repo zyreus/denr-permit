@@ -33,17 +33,19 @@ export const buildExpirationMessage = (permit, daysUntil) => {
  */
 export const createInAppNotification = async ({
   clientId,
+  userId,
   permitId = null,
   title,
   message,
   type,
   sentBy = 'System',
 }) => {
-  if (!clientId) return null;
+  const recipientId = userId || clientId;
+  if (!recipientId) return null;
 
   return prisma.notification.create({
     data: {
-      clientId,
+      userId: recipientId,
       permitId: permitId ? parseInt(permitId, 10) : null,
       title,
       message,
@@ -56,10 +58,10 @@ export const createInAppNotification = async ({
 };
 
 export const createExpirationInAppNotification = async (permit, daysUntil, sentBy = 'System') => {
-  if (!permit.clientId) return null;
+  if (!permit.userId) return null;
   const { title, message, type } = buildExpirationMessage(permit, daysUntil);
   return createInAppNotification({
-    clientId: permit.clientId,
+    userId: permit.userId,
     permitId: permit.id,
     title,
     message,
@@ -70,7 +72,7 @@ export const createExpirationInAppNotification = async (permit, daysUntil, sentB
 
 export const getClientNotifications = async (clientId, query = {}) => {
   const { type, isRead, page = 1, limit = 50 } = query;
-  const where = { clientId };
+  const where = { userId: clientId };
   if (type) where.type = type;
   if (isRead === 'true') where.isRead = true;
   if (isRead === 'false') where.isRead = false;
@@ -93,7 +95,7 @@ export const getClientNotifications = async (clientId, query = {}) => {
       take,
     }),
     prisma.notification.count({ where }),
-    prisma.notification.count({ where: { clientId, isRead: false } }),
+    prisma.notification.count({ where: { userId: clientId, isRead: false } }),
   ]);
 
   return {
@@ -109,12 +111,12 @@ export const getClientNotifications = async (clientId, query = {}) => {
 };
 
 export const getUnreadCount = async (clientId) => {
-  return prisma.notification.count({ where: { clientId, isRead: false } });
+  return prisma.notification.count({ where: { userId: clientId, isRead: false } });
 };
 
 export const markAsRead = async (id, clientId) => {
   const note = await prisma.notification.findFirst({
-    where: { id: parseInt(id, 10), clientId },
+    where: { id: parseInt(id, 10), userId: clientId },
   });
   if (!note) throw new AppError('Notification not found', 404);
 
@@ -126,7 +128,7 @@ export const markAsRead = async (id, clientId) => {
 
 export const markAllAsRead = async (clientId) => {
   const result = await prisma.notification.updateMany({
-    where: { clientId, isRead: false },
+    where: { userId: clientId, isRead: false },
     data: { isRead: true, status: 'READ' },
   });
   return { count: result.count };
@@ -134,7 +136,7 @@ export const markAllAsRead = async (clientId) => {
 
 export const deleteClientNotification = async (id, clientId) => {
   const note = await prisma.notification.findFirst({
-    where: { id: parseInt(id, 10), clientId },
+    where: { id: parseInt(id, 10), userId: clientId },
   });
   if (!note) throw new AppError('Notification not found', 404);
   await prisma.notification.delete({ where: { id: note.id } });
@@ -148,7 +150,7 @@ export const adminListNotifications = async (query = {}, districtFilter) => {
   } = query;
 
   const where = {};
-  if (clientId) where.clientId = parseInt(clientId, 10);
+  if (clientId) where.userId = parseInt(clientId, 10);
   if (permitId) where.permitId = parseInt(permitId, 10);
   if (type) where.type = type;
   if (status) where.status = status;
@@ -179,7 +181,7 @@ export const adminListNotifications = async (query = {}, districtFilter) => {
     prisma.notification.findMany({
       where,
       include: {
-        client: { select: { id: true, fullname: true, email: true } },
+        user: { select: { id: true, fullname: true, email: true } },
         permit: { select: { id: true, permNo: true, muniCity: true, district: true, status: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -216,46 +218,46 @@ export const adminCreateNotification = async (data, user) => {
 
   if (audience === 'single') {
     if (!clientId) throw new AppError('Client is required', 400);
-    const client = await prisma.client.findUnique({ where: { id: parseInt(clientId, 10) } });
+    const client = await prisma.user.findFirst({ where: { id: parseInt(clientId, 10), role: 'CLIENT' } });
     if (!client) throw new AppError('Client not found', 404);
     clients = [client];
   } else if (audience === 'all') {
-    clients = await prisma.client.findMany();
+    clients = await prisma.user.findMany({ where: { role: 'CLIENT' } });
   } else if (audience === 'municipality') {
     if (!municipality) throw new AppError('Municipality is required', 400);
     const permits = await prisma.permit.findMany({
-      where: { muniCity: municipality, clientId: { not: null } },
-      select: { clientId: true },
-      distinct: ['clientId'],
+      where: { muniCity: municipality, userId: { not: null } },
+      select: { userId: true },
+      distinct: ['userId'],
     });
-    const ids = permits.map((p) => p.clientId).filter(Boolean);
-    clients = await prisma.client.findMany({ where: { id: { in: ids } } });
+    const ids = permits.map((p) => p.userId).filter(Boolean);
+    clients = await prisma.user.findMany({ where: { id: { in: ids }, role: 'CLIENT' } });
   } else if (audience === 'district') {
     if (!district) throw new AppError('District is required', 400);
     const permits = await prisma.permit.findMany({
-      where: { district, clientId: { not: null } },
-      select: { clientId: true },
-      distinct: ['clientId'],
+      where: { district, userId: { not: null } },
+      select: { userId: true },
+      distinct: ['userId'],
     });
-    const ids = permits.map((p) => p.clientId).filter(Boolean);
-    clients = await prisma.client.findMany({ where: { id: { in: ids } } });
+    const ids = permits.map((p) => p.userId).filter(Boolean);
+    clients = await prisma.user.findMany({ where: { id: { in: ids }, role: 'CLIENT' } });
   } else if (audience === 'expiring') {
     const permits = await prisma.permit.findMany({
-      where: { status: 'EXPIRING_SOON', clientId: { not: null } },
-      select: { clientId: true },
-      distinct: ['clientId'],
+      where: { status: 'EXPIRING_SOON', userId: { not: null } },
+      select: { userId: true },
+      distinct: ['userId'],
     });
-    clients = await prisma.client.findMany({
-      where: { id: { in: permits.map((p) => p.clientId).filter(Boolean) } },
+    clients = await prisma.user.findMany({
+      where: { id: { in: permits.map((p) => p.userId).filter(Boolean) }, role: 'CLIENT' },
     });
   } else if (audience === 'expired') {
     const permits = await prisma.permit.findMany({
-      where: { status: 'EXPIRED', clientId: { not: null } },
-      select: { clientId: true },
-      distinct: ['clientId'],
+      where: { status: 'EXPIRED', userId: { not: null } },
+      select: { userId: true },
+      distinct: ['userId'],
     });
-    clients = await prisma.client.findMany({
-      where: { id: { in: permits.map((p) => p.clientId).filter(Boolean) } },
+    clients = await prisma.user.findMany({
+      where: { id: { in: permits.map((p) => p.userId).filter(Boolean) }, role: 'CLIENT' },
     });
   }
 
@@ -265,7 +267,7 @@ export const adminCreateNotification = async (data, user) => {
     if (!linkedPermitId && (audience === 'expiring' || audience === 'expired' || audience === 'municipality' || audience === 'district')) {
       const p = await prisma.permit.findFirst({
         where: {
-          clientId: client.id,
+          userId: client.id,
           ...(audience === 'expiring' ? { status: 'EXPIRING_SOON' } : {}),
           ...(audience === 'expired' ? { status: 'EXPIRED' } : {}),
           ...(audience === 'municipality' ? { muniCity: municipality } : {}),
@@ -278,7 +280,7 @@ export const adminCreateNotification = async (data, user) => {
 
     created.push(
       await createInAppNotification({
-        clientId: client.id,
+        userId: client.id,
         permitId: linkedPermitId,
         title: title.trim(),
         message: message.trim(),
@@ -309,7 +311,7 @@ export const adminUpdateNotification = async (id, data) => {
     where: { id: existing.id },
     data: update,
     include: {
-      client: { select: { id: true, fullname: true, email: true } },
+      user: { select: { id: true, fullname: true, email: true } },
       permit: { select: { id: true, permNo: true } },
     },
   });

@@ -12,15 +12,10 @@ export const authenticate = async (req, res, next) => {
     const token = authHeader.split(' ')[1];
     const decoded = verifyAccessToken(token);
 
-    if (decoded.userType === 'client') {
-      const client = await prisma.client.findUnique({ where: { id: decoded.id } });
-      if (!client) throw new AppError('Client not found', 401);
-      req.user = { ...client, userType: 'client', role: 'CLIENT' };
-    } else {
-      const user = await prisma.user.findUnique({ where: { id: decoded.id } });
-      if (!user) throw new AppError('User not found', 401);
-      req.user = { ...user, userType: 'admin' };
-    }
+    const user = await prisma.user.findUnique({ where: { id: decoded.id } });
+    if (!user) throw new AppError('User not found', 401);
+    if (user.status !== 'ACTIVE') throw new AppError('Account is not active', 403);
+    req.user = { ...user, userType: user.role === 'CLIENT' ? 'client' : 'admin' };
 
     next();
   } catch (error) {
@@ -52,7 +47,7 @@ export const clientOwnPermit = async (req, res, next) => {
   if (!permitId) return next();
 
   const permit = await prisma.permit.findFirst({
-    where: { id: permitId, clientId: req.user.id },
+    where: { id: permitId, userId: req.user.id },
   });
   if (!permit) return next(new AppError('Permit not found or access denied', 403));
   next();

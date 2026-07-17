@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { useAuth } from '../../contexts/AuthContext';
 import { isAdmin } from '../../utils/helpers';
 
@@ -11,6 +12,7 @@ export default function Login() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [userType, setUserType] = useState('admin');
+  const [showPassword, setShowPassword] = useState(false);
   const { register, handleSubmit, formState: { errors } } = useForm();
 
   const onSubmit = async (data) => {
@@ -18,6 +20,10 @@ export default function Login() {
     try {
       const user = await login({ ...data, userType });
       toast.success('Welcome back!');
+      if (user.mustChangePassword) {
+        navigate('/force-change-password');
+        return;
+      }
       navigate(isAdmin(user.role) ? '/admin/dashboard' : '/client/dashboard');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Login failed');
@@ -93,12 +99,26 @@ export default function Login() {
 
               <div>
                 <label className="label">Password</label>
-                <input
-                  type="password"
-                  className="input-field"
-                  placeholder="Enter your password"
-                  {...register('password', { required: 'Password is required' })}
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className="input-field pr-10"
+                    placeholder="Enter your password"
+                    {...register('password', { required: 'Password is required' })}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? (
+                      <EyeSlashIcon className="w-5 h-5" />
+                    ) : (
+                      <EyeIcon className="w-5 h-5" />
+                    )}
+                  </button>
+                </div>
                 {errors.password && <p className="text-red-500 text-xs mt-1">{errors.password.message}</p>}
               </div>
 

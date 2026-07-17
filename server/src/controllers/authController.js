@@ -35,7 +35,7 @@ export const resetPassword = asyncHandler(async (req, res) => {
 export const changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body;
   const result = await authService.changePassword(
-    req.user.id, req.user.userType, currentPassword, newPassword
+    req.user.id, currentPassword, newPassword
   );
   sendSuccess(res, result);
 });
@@ -47,17 +47,19 @@ export const getProfile = asyncHandler(async (req, res) => {
 
 export const updateProfile = asyncHandler(async (req, res) => {
   const prisma = (await import('../config/database.js')).default;
-  const { fullname, email, contactNumber, address } = req.body;
+  const { fullname, email, contactNumber, address, profilePicture } = req.body;
   const data = { fullname, email };
   if (contactNumber !== undefined) data.contactNumber = contactNumber;
   if (address !== undefined) data.address = address;
+  if (profilePicture !== undefined) data.profilePicture = profilePicture;
 
-  let updated;
-  if (req.user.userType === 'client') {
-    updated = await prisma.client.update({ where: { id: req.user.id }, data });
-  } else {
-    updated = await prisma.user.update({ where: { id: req.user.id }, data });
+  if (req.user.role !== 'CLIENT') {
+    delete data.contactNumber;
+    delete data.address;
+    delete data.profilePicture;
   }
+
+  const updated = await prisma.user.update({ where: { id: req.user.id }, data });
 
   const { password, ...profile } = updated;
   sendSuccess(res, profile, 'Profile updated');

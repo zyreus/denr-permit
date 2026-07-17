@@ -13,12 +13,7 @@ import { sendEmail } from './emailService.js';
 import { env } from '../config/env.js';
 
 export const login = async (email, password, userType, ipAddress) => {
-  let account;
-  if (userType === 'client') {
-    account = await prisma.client.findUnique({ where: { email } });
-  } else {
-    account = await prisma.user.findUnique({ where: { email } });
-  }
+  const account = await prisma.user.findUnique({ where: { email } });
 
   if (!account) {
     throw new AppError(
@@ -32,33 +27,46 @@ export const login = async (email, password, userType, ipAddress) => {
   const valid = await comparePassword(password, account.password);
   if (!valid) throw new AppError('Invalid email or password', 401);
 
-  const role = userType === 'client' ? 'CLIENT' : account.role;
-  const payload = { id: account.id, email: account.email, role, userType };
+  const isClientLogin = userType === 'client';
+  if (isClientLogin && account.role !== 'CLIENT') {
+    throw new AppError('This is an administrator account. Use the Administrator tab.', 401);
+  }
+  if (!isClientLogin && account.role === 'CLIENT') {
+    throw new AppError('This is a client account. Use the Client tab.', 401);
+  }
+  if (account.status !== 'ACTIVE') {
+    throw new AppError(`Account is ${String(account.status || 'inactive').toLowerCase()}. Contact the administrator.`, 403);
+  }
+
+  const payload = { id: account.id, email: account.email, role: account.role };
   const accessToken = generateAccessToken(payload);
   const refreshToken = generateRefreshToken(payload);
 
   await prisma.refreshToken.create({
     data: {
       token: refreshToken,
-      userId: userType === 'admin' ? account.id : null,
-      clientId: userType === 'client' ? account.id : null,
-      userType,
+      userId: account.id,
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
     },
+  });
+
+  const updated = await prisma.user.update({
+    where: { id: account.id },
+    data: { lastLoginAt: new Date() },
   });
 
   await createAuditLog({
     action: 'LOGIN',
     details: { email },
     ipAddress,
-    userId: userType === 'admin' ? account.id : null,
-    clientId: userType === 'client' ? account.id : null,
+    userId: account.id,
   });
 
   return {
-    user: sanitizeUser({ ...account, role }),
+    user: sanitizeUser(updated),
     accessToken,
     refreshToken,
+    mustChangePassword: updated.mustChangePassword,
   };
 };
 
@@ -69,7 +77,7 @@ export const refreshAccessToken = async (token) => {
     throw new Error('Invalid refresh token');
   }
 
-  const payload = { id: decoded.id, email: decoded.email, role: decoded.role, userType: decoded.userType };
+  const payload = { id: decoded.id, email: decoded.email, role: decoded.role };
   return { accessToken: generateAccessToken(payload) };
 };
 
@@ -80,18 +88,12 @@ export const logout = async (token, user, ipAddress) => {
   await createAuditLog({
     action: 'LOGOUT',
     ipAddress,
-    userId: user.userType === 'admin' ? user.id : null,
-    clientId: user.userType === 'client' ? user.id : null,
+    userId: user.id,
   });
 };
 
 export const forgotPassword = async (email, userType) => {
-  let account;
-  if (userType === 'client') {
-    account = await prisma.client.findUnique({ where: { email } });
-  } else {
-    account = await prisma.user.findUnique({ where: { email } });
-  }
+  const account = await prisma.user.findUnique({ where: { email } });
 
   if (!account) return { message: 'If the email exists, a reset link has been sent' };
 
@@ -123,38 +125,30 @@ export const resetPassword = async (token, password) => {
   }
 
   const hashed = await hashPassword(password);
-  if (reset.userType === 'client') {
-    await prisma.client.update({ where: { email: reset.email }, data: { password: hashed } });
-  } else {
-    await prisma.user.update({ where: { email: reset.email }, data: { password: hashed } });
-  }
+  await prisma.user.update({
+    where: { email: reset.email },
+    data: { password: hashed, mustChangePassword: false },
+  });
 
   await prisma.passwordReset.update({ where: { id: reset.id }, data: { used: true } });
   return { message: 'Password reset successfully' };
 };
 
-export const changePassword = async (userId, userType, currentPassword, newPassword) => {
-  let account;
-  if (userType === 'client') {
-    account = await prisma.client.findUnique({ where: { id: userId } });
-  } else {
-    account = await prisma.user.findUnique({ where: { id: userId } });
-  }
+export const changePassword = async (userId, currentPassword, newPassword) => {
+  const account = await prisma.user.findUnique({ where: { id: userId } });
 
   const valid = await comparePassword(currentPassword, account.password);
   if (!valid) throw new Error('Current password is incorrect');
 
   const hashed = await hashPassword(newPassword);
-  if (userType === 'client') {
-    await prisma.client.update({ where: { id: userId }, data: { password: hashed } });
-  } else {
-    await prisma.user.update({ where: { id: userId }, data: { password: hashed } });
-  }
+  await prisma.user.update({
+    where: { id: userId },
+    data: { password: hashed, mustChangePassword: false },
+  });
 
   await createAuditLog({
     action: 'CHANGE_PASSWORD',
-    userId: userType === 'admin' ? userId : null,
-    clientId: userType === 'client' ? userId : null,
+    userId,
   });
 
   return { message: 'Password updated successfully' };

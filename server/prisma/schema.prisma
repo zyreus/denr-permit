@@ -11,6 +11,15 @@ enum UserRole {
   SUPER_ADMIN
   DISTRICT_ADMIN
   CLIENT
+  INSPECTOR
+  VIEWER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  LOCKED
 }
 
 enum PermitStatus {
@@ -97,32 +106,32 @@ enum InAppNotificationStatus {
 }
 
 model User {
-  id        Int      @id @default(autoincrement())
-  fullname  String
-  email     String   @unique
-  password  String
-  role      UserRole @default(DISTRICT_ADMIN)
-  district  String?
-  createdAt DateTime @default(now()) @map("created_at")
-  auditLogs AuditLog[]
-  photos    PermitPhoto[]
+  id                 Int          @id @default(autoincrement())
+  fullname           String
+  email              String       @unique
+  username           String?      @unique
+  password           String
+  role               UserRole     @default(DISTRICT_ADMIN)
+  status             UserStatus   @default(ACTIVE)
+  district           String?
+  contactNumber      String?      @map("contact_number")
+  address            String?      @db.Text
+  profilePicture     String?      @map("profile_picture")
+  mustChangePassword Boolean      @default(false) @map("must_change_password")
+  emailVerified      Boolean      @default(false) @map("email_verified")
+  lastLoginAt        DateTime?    @map("last_login_at")
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+  permits            Permit[]
+  auditLogs          AuditLog[]
+  photos             PermitPhoto[]
+  notifications      Notification[]
+  refreshTokens      RefreshToken[]
 
+  @@index([role])
+  @@index([status])
+  @@index([district])
   @@map("users")
-}
-
-model Client {
-  id            Int      @id @default(autoincrement())
-  fullname      String
-  email         String   @unique
-  password      String
-  contactNumber String?  @map("contact_number")
-  address       String?  @db.Text
-  createdAt     DateTime @default(now()) @map("created_at")
-  permits       Permit[]
-  auditLogs     AuditLog[]
-  notifications Notification[]
-
-  @@map("clients")
 }
 
 model Permit {
@@ -146,14 +155,14 @@ model Permit {
   permNo           String         @unique @map("perm_no")
   proprietor       String?
   typeLd           String?        @map("type_ld")
-  clientId         Int?           @map("client_id")
+  userId           Int?           @map("user_id")
   status           PermitStatus   @default(ACTIVE)
   isExpired        Boolean        @default(false) @map("is_expired")
   lastNotification DateTime?      @map("last_notification")
   createdAt        DateTime       @default(now()) @map("created_at")
   updatedAt        DateTime       @updatedAt @map("updated_at")
 
-  client           Client?        @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  user             User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   collections      Collection[]
   notificationLogs NotificationLog[]
   renewalHistory   RenewalHistory[]
@@ -164,14 +173,20 @@ model Permit {
   @@index([district])
   @@index([status])
   @@index([dateExpy])
-  @@index([permNo])
+  @@index([dateIssd])
+  @@index([muniCity])
+  @@index([cenro])
+  @@index([permHoldr])
+  @@index([district, status, dateExpy])
+  @@index([userId, status])
+  @@index([status, dateExpy])
   @@index([latitude, longitude])
   @@map("permits")
 }
 
 model Notification {
   id        Int                     @id @default(autoincrement())
-  clientId  Int                     @map("client_id")
+  userId    Int                     @map("user_id")
   permitId  Int?                    @map("permit_id")
   title     String
   message   String                  @db.Text
@@ -182,10 +197,10 @@ model Notification {
   createdAt DateTime                @default(now()) @map("created_at")
   updatedAt DateTime                @updatedAt @map("updated_at")
 
-  client Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   permit Permit? @relation(fields: [permitId], references: [id], onDelete: SetNull)
 
-  @@index([clientId, isRead])
+  @@index([userId, isRead])
   @@index([type])
   @@index([createdAt])
   @@map("notifications")
@@ -304,11 +319,9 @@ model AuditLog {
   details    String?     @db.Text
   ipAddress  String?     @map("ip_address")
   userId     Int?        @map("user_id")
-  clientId   Int?        @map("client_id")
   createdAt  DateTime    @default(now()) @map("created_at")
 
   user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
-  client Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
 
   @@index([action])
   @@index([createdAt])
@@ -331,11 +344,12 @@ model PasswordReset {
 model RefreshToken {
   id        Int      @id @default(autoincrement())
   token     String   @unique
-  userId    Int?     @map("user_id")
-  clientId  Int?     @map("client_id")
-  userType  String   @map("user_type")
+  userId    Int      @map("user_id")
   expiresAt DateTime @map("expires_at")
   createdAt DateTime @default(now()) @map("created_at")
 
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
   @@map("refresh_tokens")
 }

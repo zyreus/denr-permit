@@ -63,15 +63,20 @@ const processImages = async (inputPath, folderRel, baseName) => {
   ensureDir(path.join(baseDir, 'medium'));
   ensureDir(path.join(baseDir, 'large'));
 
+  // Keep original as JPEG for EXIF compatibility; serve WebP for display variants
   const originalDest = path.join(baseDir, 'original', `${baseName}.jpg`);
-  const thumbDest = path.join(baseDir, 'thumb', `${baseName}.jpg`);
-  const mediumDest = path.join(baseDir, 'medium', `${baseName}.jpg`);
-  const largeDest = path.join(baseDir, 'large', `${baseName}.jpg`);
+  const thumbDest = path.join(baseDir, 'thumb', `${baseName}.webp`);
+  const mediumDest = path.join(baseDir, 'medium', `${baseName}.webp`);
+  const largeDest = path.join(baseDir, 'large', `${baseName}.webp`);
 
-  await sharp(inputPath).rotate().jpeg({ quality: 90, mozjpeg: true }).withMetadata().toFile(originalDest);
-  await sharp(inputPath).rotate().resize(300, 300, { fit: 'cover' }).jpeg({ quality: 70 }).toFile(thumbDest);
-  await sharp(inputPath).rotate().resize(800, 800, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toFile(mediumDest);
-  await sharp(inputPath).rotate().resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 85 }).withMetadata().toFile(largeDest);
+  const pipeline = sharp(inputPath).rotate();
+
+  await Promise.all([
+    pipeline.clone().jpeg({ quality: 85, mozjpeg: true }).withMetadata().toFile(originalDest),
+    pipeline.clone().resize(300, 300, { fit: 'cover' }).webp({ quality: 70 }).toFile(thumbDest),
+    pipeline.clone().resize(800, 800, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 78 }).toFile(mediumDest),
+    pipeline.clone().resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toFile(largeDest),
+  ]);
 
   return {
     photoPath: toPublicPath(originalDest),
@@ -229,9 +234,9 @@ export const uploadPermitPhotos = async ({
     user,
   });
 
-  if (permit.clientId && category?.startsWith('INSPECTION')) {
+  if (permit.userId && category?.startsWith('INSPECTION')) {
     await createInAppNotification({
-      clientId: permit.clientId,
+      userId: permit.userId,
       permitId,
       title: 'Inspection Results Uploaded',
       message: `Dear ${permit.permHoldr || 'Permit Holder'},\n\nInspection photos/results have been uploaded for your permit ${permit.permNo}.\n\nPlease log in to the Client Portal to view the updates.`,
@@ -246,7 +251,7 @@ export const uploadPermitPhotos = async ({
 export const getPermitPhotos = async (permitId, { clientId = null, category = null } = {}) => {
   const permit = await prisma.permit.findUnique({ where: { id: permitId } });
   if (!permit) throw new AppError('Permit not found', 404);
-  if (clientId != null && permit.clientId !== clientId) {
+  if (clientId != null && permit.userId !== clientId) {
     throw new AppError('Access denied', 403);
   }
 

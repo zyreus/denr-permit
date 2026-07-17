@@ -7,18 +7,42 @@ let transporter = null;
 
 const getTransporter = () => {
   if (!transporter && env.MAIL_HOST && env.MAIL_USER && env.MAIL_PASS) {
-    transporter = nodemailer.createTransport({
-      host: env.MAIL_HOST,
-      port: env.MAIL_PORT,
-      secure: env.MAIL_PORT === 465,
-      requireTLS: env.MAIL_PORT === 587,
-      auth: {
-        user: env.MAIL_USER,
-        pass: String(env.MAIL_PASS).replace(/\s+/g, ''),
-      },
-    });
+    const isGmail = String(env.MAIL_HOST).includes('gmail');
+    const pass = String(env.MAIL_PASS).replace(/\s+/g, '');
+
+    transporter = nodemailer.createTransport(
+      isGmail
+        ? {
+            service: 'gmail',
+            auth: { user: env.MAIL_USER, pass },
+          }
+        : {
+            host: env.MAIL_HOST,
+            port: env.MAIL_PORT,
+            secure: env.MAIL_PORT === 465,
+            requireTLS: env.MAIL_PORT === 587,
+            auth: { user: env.MAIL_USER, pass },
+          }
+    );
   }
   return transporter;
+};
+
+/** Reset cached transporter after .env credential changes (dev restarts handle this too). */
+export const resetEmailTransporter = () => {
+  transporter = null;
+};
+
+const friendlySmtpError = (error) => {
+  const msg = error?.message || String(error);
+  if (/BadCredentials|Username and Password not accepted|535/i.test(msg)) {
+    return (
+      'Gmail rejected the SMTP password. Use a Google App Password (not your normal Gmail password). ' +
+      'Enable 2-Step Verification, then create an App Password at https://myaccount.google.com/apppasswords ' +
+      'and update MAIL_PASS in server/.env'
+    );
+  }
+  return msg;
 };
 
 export const REMINDER_SUBJECT = 'DENR Permit Expiration Reminder';
@@ -192,13 +216,61 @@ export const sendEmail = async ({ to, subject, title, body, permit, html, text }
     });
     return { success: true };
   } catch (error) {
-    console.error('Email send error:', error.message);
-    return { success: false, error: error.message };
+    const message = friendlySmtpError(error);
+    console.error('Email send error:', message);
+    return { success: false, error: message };
   }
 };
 
+/**
+ * Fire-and-forget email — never blocks the HTTP response.
+ * Use for welcome emails, admin resets, and non-critical notifications.
+ */
+export const queueEmail = (payload) => {
+  setImmediate(() => {
+    sendEmail(payload).catch((err) => {
+      console.error('Queued email failed:', err?.message || err);
+    });
+  });
+  return { success: true, queued: true };
+};
+
+export const sendWelcomeEmail = ({ fullname, email, password }) => queueEmail({
+  to: email,
+  subject: 'Welcome to the DENR Permit Monitoring System',
+  title: 'Welcome to the DENR Permit Monitoring System',
+  body: `
+    <p>Dear <strong>${fullname || 'Permit Holder'}</strong>,</p>
+    <p>Your account has been created successfully.</p>
+    <div class="permit-box">
+      <p><strong>Email:</strong> ${email}</p>
+      <p><strong>Temporary Password:</strong> ${password}</p>
+    </div>
+    <p>Please login and change your password immediately.</p>
+    <p><strong>System Link:</strong> <a href="${env.CLIENT_URL}/login">${env.CLIENT_URL}/login</a></p>
+    <p>Regards,</p>
+    <p>Community Environment and Natural Resources Office<br>(CENRO – New Corella)</p>
+  `,
+});
+
+export const sendPasswordResetByAdmin = ({ fullname, email, password }) => queueEmail({
+  to: email,
+  subject: 'DENR Permit System - Temporary Password',
+  title: 'Temporary Password Generated',
+  body: `
+    <p>Dear <strong>${fullname || 'User'}</strong>,</p>
+    <p>An administrator generated a temporary password for your account.</p>
+    <div class="permit-box">
+      <p><strong>Email:</strong> ${email}</p>
+      <p><strong>Temporary Password:</strong> ${password}</p>
+    </div>
+    <p>Please login and change your password immediately.</p>
+    <p><strong>System Link:</strong> <a href="${env.CLIENT_URL}/login">${env.CLIENT_URL}/login</a></p>
+  `,
+});
+
 export const sendPermitReminderEmail = async (permit) => {
-  const email = permit.client?.email;
+  const email = permit.user?.email;
   if (!email) {
     return { success: false, error: 'No email address linked to this permit holder' };
   }

@@ -4,6 +4,7 @@ import DataTable from 'react-data-table-component';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { notificationAPI } from '../../services/api';
 import { formatDateTime } from '../../utils/helpers';
+import useDebouncedValue from '../../hooks/useDebouncedValue';
 
 const statusBadge = {
   SENT: 'bg-green-100 text-green-700',
@@ -16,10 +17,12 @@ export default function NotificationLogsPage() {
   const [perPage, setPerPage] = useState(10);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 500);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['notificationLogs', page, perPage, search, status],
-    queryFn: () => notificationAPI.getLogs({ page, limit: perPage, search: search || undefined, status: status || undefined }).then((r) => r.data),
+    queryKey: ['notificationLogs', page, perPage, debouncedSearch, status],
+    queryFn: () => notificationAPI.getLogs({ page, limit: perPage, search: debouncedSearch || undefined, status: status || undefined }).then((r) => r.data),
+    placeholderData: (prev) => prev,
   });
 
   const columns = [

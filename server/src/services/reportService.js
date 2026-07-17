@@ -17,7 +17,7 @@ export const getPermitReport = async (filters, districtFilter) => {
 
   return prisma.permit.findMany({
     where,
-    include: { client: { select: { fullname: true, email: true } } },
+    include: { user: { select: { fullname: true, email: true } } },
     orderBy: { permNo: 'asc' },
   });
 };
@@ -27,7 +27,7 @@ export const getExpiredReport = async (districtFilter) => {
   if (districtFilter) where.district = districtFilter;
   return prisma.permit.findMany({
     where,
-    include: { client: { select: { fullname: true, email: true, contactNumber: true } } },
+    include: { user: { select: { fullname: true, email: true, contactNumber: true } } },
     orderBy: { dateExpy: 'desc' },
   });
 };
@@ -45,7 +45,7 @@ export const getExpiringReport = async (districtFilter, days = 30) => {
 
   return prisma.permit.findMany({
     where,
-    include: { client: { select: { fullname: true, email: true, contactNumber: true } } },
+    include: { user: { select: { fullname: true, email: true, contactNumber: true } } },
     orderBy: { dateExpy: 'asc' },
   });
 };

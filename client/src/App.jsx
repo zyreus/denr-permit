@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
@@ -8,35 +9,36 @@ import DashboardLayout from './layouts/DashboardLayout';
 import LoadingScreen from './components/ui/LoadingScreen';
 import { useAuth } from './contexts/AuthContext';
 
-// Auth pages
+// Eager: auth shell only (fast first paint)
 import Login from './pages/auth/Login';
 import ForgotPassword from './pages/auth/ForgotPassword';
 import ResetPassword from './pages/auth/ResetPassword';
-
-// Admin pages
-import AdminDashboard from './pages/admin/AdminDashboard';
-import PermitsPage from './pages/admin/PermitsPage';
-import CollectionsPage from './pages/admin/CollectionsPage';
-import GeoTrackingPage from './pages/admin/GeoTrackingPage';
-import ReportsPage from './pages/admin/ReportsPage';
-import UsersPage from './pages/admin/UsersPage';
-import ClientsPage from './pages/admin/ClientsPage';
-import AuditLogsPage from './pages/admin/AuditLogsPage';
-import NotificationLogsPage from './pages/admin/NotificationLogsPage';
-import AdminNotificationsPage from './pages/admin/AdminNotificationsPage';
-
-// Client pages
-import ClientDashboard from './pages/client/ClientDashboard';
-import ClientNotificationsPage from './pages/client/ClientNotificationsPage';
-
-// Shared pages
-import ProfilePage from './pages/shared/ProfilePage';
-
-// Public pages
+import ForceChangePassword from './pages/auth/ForceChangePassword';
 import VerifyPermit from './pages/public/VerifyPermit';
 
+// Lazy: heavy admin/client pages (code-split)
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const PermitsPage = lazy(() => import('./pages/admin/PermitsPage'));
+const CollectionsPage = lazy(() => import('./pages/admin/CollectionsPage'));
+const GeoTrackingPage = lazy(() => import('./pages/admin/GeoTrackingPage'));
+const ReportsPage = lazy(() => import('./pages/admin/ReportsPage'));
+const UsersPage = lazy(() => import('./pages/admin/UsersPage'));
+const AuditLogsPage = lazy(() => import('./pages/admin/AuditLogsPage'));
+const NotificationLogsPage = lazy(() => import('./pages/admin/NotificationLogsPage'));
+const AdminNotificationsPage = lazy(() => import('./pages/admin/AdminNotificationsPage'));
+const ClientDashboard = lazy(() => import('./pages/client/ClientDashboard'));
+const ClientNotificationsPage = lazy(() => import('./pages/client/ClientNotificationsPage'));
+const ProfilePage = lazy(() => import('./pages/shared/ProfilePage'));
+
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30000 } },
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+      staleTime: 30_000,
+      gcTime: 5 * 60_000,
+    },
+  },
 });
 
 function RootRedirect() {
@@ -46,12 +48,21 @@ function RootRedirect() {
   return <Navigate to={user.role === 'CLIENT' ? '/client/dashboard' : '/admin/dashboard'} replace />;
 }
 
+function LazyPage({ children }) {
+  return <Suspense fallback={<LoadingScreen />}>{children}</Suspense>;
+}
+
 function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/force-change-password" element={
+        <ProtectedRoute>
+          <ForceChangePassword />
+        </ProtectedRoute>
+      } />
       <Route path="/verify/:permNo" element={<VerifyPermit />} />
 
       {/* Admin routes */}
@@ -60,17 +71,17 @@ function AppRoutes() {
           <DashboardLayout />
         </ProtectedRoute>
       }>
-        <Route path="dashboard" element={<AdminDashboard />} />
-        <Route path="permits" element={<PermitsPage />} />
-        <Route path="geo-tracking" element={<GeoTrackingPage />} />
-        <Route path="collections" element={<CollectionsPage />} />
-        <Route path="reports" element={<ReportsPage />} />
-        <Route path="clients" element={<ClientsPage />} />
-        <Route path="users" element={<UsersPage />} />
-        <Route path="notifications" element={<NotificationLogsPage />} />
-        <Route path="notification-center" element={<AdminNotificationsPage />} />
-        <Route path="audit-logs" element={<AuditLogsPage />} />
-        <Route path="profile" element={<ProfilePage />} />
+        <Route path="dashboard" element={<LazyPage><AdminDashboard /></LazyPage>} />
+        <Route path="permits" element={<LazyPage><PermitsPage /></LazyPage>} />
+        <Route path="geo-tracking" element={<LazyPage><GeoTrackingPage /></LazyPage>} />
+        <Route path="collections" element={<LazyPage><CollectionsPage /></LazyPage>} />
+        <Route path="reports" element={<LazyPage><ReportsPage /></LazyPage>} />
+        <Route path="clients" element={<Navigate to="/admin/users?role=CLIENT" replace />} />
+        <Route path="users" element={<LazyPage><UsersPage /></LazyPage>} />
+        <Route path="notifications" element={<LazyPage><NotificationLogsPage /></LazyPage>} />
+        <Route path="notification-center" element={<LazyPage><AdminNotificationsPage /></LazyPage>} />
+        <Route path="audit-logs" element={<LazyPage><AuditLogsPage /></LazyPage>} />
+        <Route path="profile" element={<LazyPage><ProfilePage /></LazyPage>} />
       </Route>
 
       {/* Client routes */}
@@ -79,9 +90,9 @@ function AppRoutes() {
           <DashboardLayout />
         </ProtectedRoute>
       }>
-        <Route path="dashboard" element={<ClientDashboard />} />
-        <Route path="notifications" element={<ClientNotificationsPage />} />
-        <Route path="profile" element={<ProfilePage />} />
+        <Route path="dashboard" element={<LazyPage><ClientDashboard /></LazyPage>} />
+        <Route path="notifications" element={<LazyPage><ClientNotificationsPage /></LazyPage>} />
+        <Route path="profile" element={<LazyPage><ProfilePage /></LazyPage>} />
       </Route>
 
       <Route path="/" element={<RootRedirect />} />

@@ -33,14 +33,17 @@ async function main() {
     },
   });
 
-  // Sample Client
-  const client = await prisma.client.upsert({
+  // Sample Client User
+  const clientUser = await prisma.user.upsert({
     where: { email: 'client@example.com' },
     update: {},
     create: {
       fullname: 'Juan Dela Cruz',
       email: 'client@example.com',
+      username: 'juan.delacruz',
       password: hashedPassword,
+      role: 'CLIENT',
+      status: 'ACTIVE',
       contactNumber: '09171234567',
       address: '123 Main St, Manila',
     },
@@ -54,7 +57,7 @@ async function main() {
       dateIssd: new Date('2024-01-15'), dateExpy: new Date('2026-06-15'),
       permHoldr: 'Juan Dela Cruz', northings: '1640000', eastings: '1210000',
       remarks: 'Residential lot', permNo: 'DENR-2024-0001', proprietor: 'Juan Dela Cruz',
-      typeLd: 'Residential', clientId: client.id, status: 'ACTIVE',
+      typeLd: 'Residential', userId: clientUser.id, status: 'ACTIVE',
     },
     {
       region: 'NCR', penro: 'NCR PENRO', district: 'District I', cenro: 'Quezon CENRO',

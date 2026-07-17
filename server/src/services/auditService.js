@@ -7,7 +7,6 @@ export const createAuditLog = async ({
   details = null,
   ipAddress = null,
   userId = null,
-  clientId = null,
 }) => {
   try {
     await prisma.auditLog.create({
@@ -18,7 +17,6 @@ export const createAuditLog = async ({
         details: details ? JSON.stringify(details) : null,
         ipAddress,
         userId,
-        clientId,
       },
     });
   } catch (error) {

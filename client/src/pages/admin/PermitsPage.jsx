@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import DataTable from 'react-data-table-component';
@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { permitAPI } from '../../services/api';
 import { formatDate, getStatusBadge, getStatusLabel, downloadBlob } from '../../utils/helpers';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import useDebouncedValue from '../../hooks/useDebouncedValue';
 import Modal from '../../components/ui/Modal';
 import PermitForm from '../../components/permits/PermitForm';
 import PermitFilters from '../../components/permits/PermitFilters';
@@ -24,6 +25,11 @@ export default function PermitsPage() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
   const [filters, setFilters] = useState({});
+  const debouncedSearch = useDebouncedValue(filters.search || '', 500);
+  const queryFilters = useMemo(
+    () => ({ ...filters, search: debouncedSearch || undefined }),
+    [filters, debouncedSearch]
+  );
   const [showForm, setShowForm] = useState(false);
   const [editPermit, setEditPermit] = useState(null);
   const [viewPermit, setViewPermit] = useState(null);
@@ -41,9 +47,12 @@ export default function PermitsPage() {
     }
   }, [location.state]);
 
+  useEffect(() => { setPage(1); }, [queryFilters]);
+
   const { data, isLoading } = useQuery({
-    queryKey: ['permits', page, perPage, filters],
-    queryFn: () => permitAPI.getAll({ page, limit: perPage, ...filters }).then((r) => r.data),
+    queryKey: ['permits', page, perPage, queryFilters],
+    queryFn: () => permitAPI.getAll({ page, limit: perPage, ...queryFilters }).then((r) => r.data),
+    placeholderData: (prev) => prev,
   });
 
   const deleteMutation = useMutation({

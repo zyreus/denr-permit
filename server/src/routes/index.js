@@ -8,6 +8,7 @@ import notificationRoutes from './notificationRoutes.js';
 import inAppNotificationRoutes from './inAppNotificationRoutes.js';
 import mapRoutes from './mapRoutes.js';
 import photoRoutes from './photoRoutes.js';
+import userRoutes from './userRoutes.js';
 
 const router = Router();
 
@@ -24,5 +25,6 @@ router.use('/notifications', notificationRoutes);
 router.use('/', inAppNotificationRoutes);
 router.use('/map', mapRoutes);
 router.use('/photos', photoRoutes);
+router.use('/users', userRoutes);
 
 export default router;

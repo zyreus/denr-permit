@@ -14,8 +14,15 @@ function ClientForm({ client, onSuccess }) {
     onSuccess: () => { toast.success(client ? 'Updated' : 'Created'); onSuccess(); },
     onError: (err) => toast.error(err.response?.data?.message || 'Failed'),
   });
+
+  const onSubmit = (data) => {
+    const payload = { ...data };
+    if (client && !payload.password) delete payload.password;
+    mutation.mutate(payload);
+  };
+
   return (
-    <form onSubmit={handleSubmit((d) => mutation.mutate(d))} className="space-y-4">
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
       <div><label className="label">Full Name</label><input className="input-field" {...register('fullname', { required: true })} /></div>
       <div><label className="label">Email</label><input type="email" className="input-field" {...register('email', { required: true })} /></div>
       <div><label className="label">Password</label><input type="password" className="input-field" {...register('password', { required: !client })} /></div>

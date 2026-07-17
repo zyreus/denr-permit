@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -12,8 +13,13 @@ import { startCronJobs } from './services/cronService.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
-// Security middleware
+if (env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
+// Security + performance middleware
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(compression({ threshold: 1024 }));
 app.use(cors({
   origin: env.NODE_ENV === 'development'
     ? (origin, callback) => {
@@ -31,6 +37,8 @@ app.use(cors({
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
+  standardHeaders: true,
+  legacyHeaders: false,
   message: { success: false, message: 'Too many requests, please try again later' },
 });
 app.use('/api/', limiter);
@@ -38,21 +46,28 @@ app.use('/api/', limiter);
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
   message: { success: false, message: 'Too many login attempts' },
 });
 app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/refresh', authLimiter);
+app.use('/api/auth/forgot-password', authLimiter);
 
 // Body parsing
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Static files
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+// Static files (immutable cache for processed images)
+app.use('/uploads', express.static(path.join(__dirname, '../uploads'), {
+  maxAge: env.NODE_ENV === 'production' ? '7d' : 0,
+  etag: true,
+}));
 
 // Serve React build in production
 if (env.NODE_ENV === 'production') {
   const clientBuild = path.join(__dirname, '../../client/dist');
-  app.use(express.static(clientBuild));
+  app.use(express.static(clientBuild, { maxAge: '1d', etag: true }));
 }
 
 // API routes
