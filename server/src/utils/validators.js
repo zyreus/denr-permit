@@ -61,6 +61,10 @@ export const permitSchema = z.object({
   clientEmail: z.string().email('Client email is required').optional(),
   contactNumber: z.string().optional().nullable(),
   username: z.string().optional().nullable(),
+  password: z.preprocess(
+    (v) => (v === '' || v == null ? undefined : v),
+    z.string().min(8, 'Password must be at least 8 characters').max(100, 'Password must be at most 100 characters').optional()
+  ),
   latitude: z.number().optional().nullable(),
   longitude: z.number().optional().nullable(),
   locationSource: z.string().optional().nullable(),

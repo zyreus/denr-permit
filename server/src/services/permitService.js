@@ -288,10 +288,48 @@ export const updatePermit = async (id, data, user, ipAddress) => {
   }
   if (data.userId !== undefined) updateData.userId = data.userId ? parseInt(data.userId, 10) : null;
 
+  const existing = await prisma.permit.findUnique({
+    where: { id: parseInt(id, 10) },
+    select: { id: true, userId: true },
+  });
+  if (!existing) throw new AppError('Permit not found', 404);
+
+  // Update linked user credentials when username is provided
+  const username = typeof data.username === 'string' ? data.username.trim() : '';
+  const password = typeof data.password === 'string' ? data.password : '';
+  if (username && existing.userId) {
+    const userData = { username };
+    if (password) {
+      userData.password = await hashPassword(password);
+      userData.mustChangePassword = false;
+    }
+
+    const taken = await prisma.user.findFirst({
+      where: {
+        username,
+        NOT: { id: existing.userId },
+      },
+      select: { id: true },
+    });
+    if (taken) throw new AppError('Username is already taken', 400);
+
+    await prisma.user.update({
+      where: { id: existing.userId },
+      data: userData,
+    });
+  }
+
   const permit = await prisma.permit.update({
     where: { id: parseInt(id, 10) },
     data: updateData,
-    include: { user: true },
+    include: {
+      user: {
+        select: {
+          id: true, fullname: true, email: true, username: true,
+          contactNumber: true, role: true, status: true, lastLoginAt: true,
+        },
+      },
+    },
   });
 
   if (updateData.northings !== undefined || updateData.eastings !== undefined
@@ -340,7 +378,15 @@ export const updatePermit = async (id, data, user, ipAddress) => {
 
   const saved = await prisma.permit.findUnique({
     where: { id: permit.id },
-    include: { user: true, photos: true },
+    include: {
+      user: {
+        select: {
+          id: true, fullname: true, email: true, username: true,
+          contactNumber: true, role: true, status: true, lastLoginAt: true,
+        },
+      },
+      photos: true,
+    },
   });
   return { ...saved, client: saved.user };
 };

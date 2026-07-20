@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useDropzone } from 'react-dropzone';
 import exifr from 'exifr';
 import toast from 'react-hot-toast';
-import { CameraIcon, PhotoIcon, XMarkIcon, MapPinIcon } from '@heroicons/react/24/outline';
+import { CameraIcon, PhotoIcon, XMarkIcon, MapPinIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { permitAPI } from '../../services/api';
 import { toDateInputValue } from '../../utils/helpers';
 import { latLngToUtm } from '../../utils/geo';
@@ -18,6 +18,7 @@ function getDefaultValues(permit) {
       northings: '',
       eastings: '',
       locationSource: '',
+      password: '',
     };
   }
   return {
@@ -28,6 +29,7 @@ function getDefaultValues(permit) {
     clientEmail: permit.user?.email || permit.client?.email || '',
     contactNumber: permit.user?.contactNumber || permit.client?.contactNumber || '',
     username: permit.user?.username || permit.client?.username || '',
+    password: '',
     latitude: permit.latitude ?? '',
     longitude: permit.longitude ?? '',
     locationSource: permit.locationSource || '',
@@ -50,6 +52,7 @@ export default function PermitForm({ permit, onSuccess }) {
   const [photoCategory, setPhotoCategory] = useState('ESTABLISHMENT');
   const [photoDescription, setPhotoDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const latitude = watch('latitude');
   const longitude = watch('longitude');
@@ -144,6 +147,7 @@ export default function PermitForm({ permit, onSuccess }) {
     queryClient.invalidateQueries({ queryKey: ['mapFilter'] });
     queryClient.invalidateQueries({ queryKey: ['photoStats'] });
     queryClient.invalidateQueries({ queryKey: ['adminDashboard'] });
+    queryClient.invalidateQueries({ queryKey: ['users'] });
   };
 
   const onSubmit = async (data) => {
@@ -157,7 +161,11 @@ export default function PermitForm({ permit, onSuccess }) {
         latitude: data.latitude !== '' && data.latitude != null ? parseFloat(data.latitude) : null,
         longitude: data.longitude !== '' && data.longitude != null ? parseFloat(data.longitude) : null,
         locationSource: data.locationSource || (data.latitude ? 'MANUAL' : null),
+        username: data.username?.trim() || null,
       };
+
+      // Never send empty password — keeps existing hash unchanged
+      if (!payload.password) delete payload.password;
 
       let saved;
       if (permit) {
@@ -165,6 +173,7 @@ export default function PermitForm({ permit, onSuccess }) {
         saved = res.data.data;
         toast.success('Permit updated');
       } else {
+        delete payload.password;
         const res = await permitAPI.create(payload);
         saved = res.data.data;
         toast.success('Permit created');
@@ -275,9 +284,51 @@ export default function PermitForm({ permit, onSuccess }) {
           />
           {errors.contactNumber && <p className="text-red-500 text-xs mt-1">{errors.contactNumber.message}</p>}
         </div>
-        <div>
-          <label className="label">Username (optional)</label>
-          <input className="input-field" disabled={Boolean(permit)} {...register('username')} />
+        <div className="space-y-4">
+          <div>
+            <label className="label">{permit ? 'Username' : 'Username (optional)'}</label>
+            <input
+              className="input-field"
+              {...register('username')}
+              autoComplete="off"
+            />
+            {errors.username && <p className="text-red-500 text-xs mt-1">{errors.username.message}</p>}
+          </div>
+          {permit && (
+            <div>
+              <label className="label">Password</label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  className="input-field pr-10"
+                  placeholder="Enter password"
+                  autoComplete="new-password"
+                  {...register('password', {
+                    validate: (value) => {
+                      if (!value) return true;
+                      if (value.length < 8) return 'Password must be at least 8 characters';
+                      if (value.length > 100) return 'Password must be at most 100 characters';
+                      return true;
+                    },
+                  })}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? (
+                    <EyeSlashIcon className="w-5 h-5" />
+                  ) : (
+                    <EyeIcon className="w-5 h-5" />
+                  )}
+                </button>
+              </div>
+              {errors.password && <p className="text-red-500 text-xs mt-1">{errors.password.message}</p>}
+              <p className="text-xs text-gray-400 mt-1">Leave blank to keep the current password</p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -404,7 +455,7 @@ export default function PermitForm({ permit, onSuccess }) {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {pendingPhotos.map((file, idx) => (
               <div key={`${file.name}-${idx}`} className="relative rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700">
-                <img src={photoMeta[idx]?.preview} alt="" className="w-full h-28 object-cover" />
+                <img src={photoMeta[idx]?.preview} alt="" className="w-full h-28 object-cover" loading="lazy" decoding="async" />
                 <button
                   type="button"
                   className="absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white"
