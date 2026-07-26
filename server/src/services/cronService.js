@@ -1,4 +1,4 @@
-import prisma from '../config/database.js';
+import prisma, { runWithModule } from '../config/database.js';
 import { calculatePermitStatus, getDaysUntilExpiry } from '../utils/helpers.js';
 import { sendAutomatedReminder } from './notificationService.js';
 import { invalidateDashboardCache } from './dashboardService.js';
@@ -16,123 +16,131 @@ const THRESHOLD_TYPES = {
 /**
  * Batch status updates via updateMany per status bucket instead of per-row updates.
  */
+const MODULES = ['wood', 'dealer'];
+
 export const updatePermitStatuses = async () => {
-  const permits = await prisma.permit.findMany({
-    where: { dateExpy: { not: null } },
-    select: { id: true, dateExpy: true, status: true, isExpired: true },
-  });
+  let updatedTotal = 0;
 
-  const buckets = {
-    ACTIVE: [],
-    EXPIRING_SOON: [],
-    EXPIRED: [],
-    CANCELLED: [],
-    RENEWED: [],
-  };
+  await Promise.all(MODULES.map((module) => runWithModule(module, async () => {
+    const permits = await prisma.permit.findMany({
+      where: { dateExpy: { not: null } },
+      select: { id: true, dateExpy: true, status: true, isExpired: true },
+    });
 
-  for (const permit of permits) {
-    const status = calculatePermitStatus(permit.dateExpy);
-    const isExpired = status === 'EXPIRED';
-    if (permit.status !== status || permit.isExpired !== isExpired) {
-      buckets[status]?.push(permit.id);
+    const buckets = {
+      ACTIVE: [],
+      EXPIRING_SOON: [],
+      EXPIRED: [],
+      CANCELLED: [],
+      RENEWED: [],
+    };
+
+    for (const permit of permits) {
+      const status = calculatePermitStatus(permit.dateExpy);
+      const isExpired = status === 'EXPIRED';
+      if (permit.status !== status || permit.isExpired !== isExpired) {
+        buckets[status]?.push(permit.id);
+      }
     }
-  }
 
-  let updated = 0;
-  await Promise.all(
-    Object.entries(buckets).map(async ([status, ids]) => {
-      if (!ids.length) return;
-      const result = await prisma.permit.updateMany({
-        where: { id: { in: ids } },
-        data: { status, isExpired: status === 'EXPIRED' },
-      });
-      updated += result.count;
-    })
-  );
+    await Promise.all(
+      Object.entries(buckets).map(async ([status, ids]) => {
+        if (!ids.length) return;
+        const result = await prisma.permit.updateMany({
+          where: { id: { in: ids } },
+          data: { status, isExpired: status === 'EXPIRED' },
+        });
+        updatedTotal += result.count;
+      })
+    );
+  })));
 
-  if (updated > 0) invalidateDashboardCache();
-  return updated;
+  if (updatedTotal > 0) invalidateDashboardCache();
+  return updatedTotal;
 };
 
 export const processExpirationNotifications = async () => {
-  const permits = await prisma.permit.findMany({
-    where: { dateExpy: { not: null }, userId: { not: null } },
-    select: {
-      id: true,
-      permNo: true,
-      permHoldr: true,
-      dateExpy: true,
-      status: true,
-      userId: true,
-      user: { select: { id: true, email: true, fullname: true } },
-    },
-  });
+  let sentTotal = 0;
+  let failedTotal = 0;
+  let processedTotal = 0;
 
-  const permitIds = permits.map((p) => p.id);
-  const existingLogs = permitIds.length
-    ? await prisma.notificationLog.findMany({
-        where: {
-          permitId: { in: permitIds },
-          status: 'SENT',
-          notificationType: {
-            in: [...Object.values(THRESHOLD_TYPES), 'POST_EXPIRY'],
+  await Promise.all(MODULES.map((module) => runWithModule(module, async () => {
+    const permits = await prisma.permit.findMany({
+      where: { dateExpy: { not: null }, userId: { not: null } },
+      select: {
+        id: true,
+        permNo: true,
+        permHoldr: true,
+        dateExpy: true,
+        status: true,
+        userId: true,
+        user: { select: { id: true, email: true, fullname: true } },
+      },
+    });
+
+    const permitIds = permits.map((p) => p.id);
+    const existingLogs = permitIds.length
+      ? await prisma.notificationLog.findMany({
+          where: {
+            permitId: { in: permitIds },
+            status: 'SENT',
+            notificationType: {
+              in: [...Object.values(THRESHOLD_TYPES), 'POST_EXPIRY'],
+            },
           },
-        },
-        select: { permitId: true, notificationType: true, sentAt: true },
-        orderBy: { sentAt: 'desc' },
-      })
-    : [];
+          select: { permitId: true, notificationType: true, sentAt: true },
+          orderBy: { sentAt: 'desc' },
+        })
+      : [];
 
-  const sentTypes = new Set(
-    existingLogs
-      .filter((l) => l.notificationType !== 'POST_EXPIRY')
-      .map((l) => `${l.permitId}:${l.notificationType}`)
-  );
+    const sentTypes = new Set(
+      existingLogs
+        .filter((l) => l.notificationType !== 'POST_EXPIRY')
+        .map((l) => `${l.permitId}:${l.notificationType}`)
+    );
 
-  const lastPostExpiry = new Map();
-  for (const log of existingLogs) {
-    if (log.notificationType !== 'POST_EXPIRY') continue;
-    if (!lastPostExpiry.has(log.permitId)) {
-      lastPostExpiry.set(log.permitId, log.sentAt);
-    }
-  }
-
-  let sent = 0;
-  let failed = 0;
-
-  for (const permit of permits) {
-    const daysUntil = getDaysUntilExpiry(permit.dateExpy);
-
-    if (daysUntil >= 0 && EXPIRY_THRESHOLDS.includes(daysUntil)) {
-      const notificationType = THRESHOLD_TYPES[daysUntil];
-      if (!sentTypes.has(`${permit.id}:${notificationType}`)) {
-        const result = await sendAutomatedReminder(permit, notificationType);
-        if (result.success) sent++;
-        else failed++;
+    const lastPostExpiry = new Map();
+    for (const log of existingLogs) {
+      if (log.notificationType !== 'POST_EXPIRY') continue;
+      if (!lastPostExpiry.has(log.permitId)) {
+        lastPostExpiry.set(log.permitId, log.sentAt);
       }
     }
 
-    if (daysUntil < 0) {
-      const daysSinceExpiry = Math.abs(daysUntil);
-      if (daysSinceExpiry % 7 === 0) {
-        const last = lastPostExpiry.get(permit.id);
-        const shouldSend = !last
-          || Math.floor((Date.now() - last.getTime()) / (1000 * 60 * 60 * 24)) >= 7;
-        if (shouldSend) {
-          const result = await sendAutomatedReminder(permit, 'POST_EXPIRY');
-          if (result.success) sent++;
-          else failed++;
+    for (const permit of permits) {
+      const daysUntil = getDaysUntilExpiry(permit.dateExpy);
+      processedTotal += 1;
+
+      if (daysUntil >= 0 && EXPIRY_THRESHOLDS.includes(daysUntil)) {
+        const notificationType = THRESHOLD_TYPES[daysUntil];
+        if (!sentTypes.has(`${permit.id}:${notificationType}`)) {
+          const result = await sendAutomatedReminder(permit, notificationType);
+          if (result.success) sentTotal++;
+          else failedTotal++;
+        }
+      }
+
+      if (daysUntil < 0) {
+        const daysSinceExpiry = Math.abs(daysUntil);
+        if (daysSinceExpiry % 7 === 0) {
+          const last = lastPostExpiry.get(permit.id);
+          const shouldSend = !last
+            || Math.floor((Date.now() - last.getTime()) / (1000 * 60 * 60 * 24)) >= 7;
+          if (shouldSend) {
+            const result = await sendAutomatedReminder(permit, 'POST_EXPIRY');
+            if (result.success) sentTotal++;
+            else failedTotal++;
+          }
         }
       }
     }
-  }
 
-  // Cleanup expired refresh tokens (non-blocking maintenance)
-  prisma.refreshToken.deleteMany({
-    where: { expiresAt: { lt: new Date() } },
-  }).catch(() => {});
+    prisma.refreshToken.deleteMany({
+      where: { expiresAt: { lt: new Date() } },
+    }).catch(() => {});
+  })));
 
-  return { sent, failed, processed: permits.length };
+  return { sent: sentTotal, failed: failedTotal, processed: processedTotal };
 };
 
 export const startCronJobs = () => {

@@ -16,6 +16,12 @@ const ProtectedRoute = ({ children, roles }) => {
     return <Navigate to="/force-change-password" replace />;
   }
 
+  const permitModule = localStorage.getItem('permitModule');
+  const skipPermitSelection = location.pathname === '/permit-selection' || location.pathname === '/force-change-password';
+  if (!skipPermitSelection && !permitModule) {
+    return <Navigate to="/permit-selection" replace />;
+  }
+
   if (roles && !roles.includes(user.role)) {
     const redirect = user.role === 'CLIENT' ? '/client/dashboard' : '/admin/dashboard';
     return <Navigate to={redirect} replace />;

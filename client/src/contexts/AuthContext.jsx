@@ -32,6 +32,7 @@ export const AuthProvider = ({ children }) => {
     const { data } = await authAPI.login(credentials);
     localStorage.setItem('accessToken', data.data.accessToken);
     localStorage.setItem('refreshToken', data.data.refreshToken);
+    localStorage.removeItem('permitModule');
     const nextUser = { ...data.data.user, mustChangePassword: data.data.mustChangePassword };
     setUser(nextUser);
     return nextUser;

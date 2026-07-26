@@ -1,16 +1,18 @@
-import prisma from '../config/database.js';
+import { defaultPrisma } from '../utils/modulePrisma.js';
 import { getEmailStats } from './notificationService.js';
 import { resolveCoordinates } from '../utils/geo.js';
 import { cached, cacheDelPrefix } from '../utils/cache.js';
+import { getPrismaForModule } from '../utils/modulePrisma.js';
 
 export const invalidateDashboardCache = () => cacheDelPrefix('dashboard:');
 
-export const getAdminDashboard = async (districtFilter) => {
-  const cacheKey = `dashboard:admin:${districtFilter || 'all'}`;
-  return cached(cacheKey, 60_000, () => buildAdminDashboard(districtFilter));
+export const getAdminDashboard = async (districtFilter, module = 'wood') => {
+  const cacheKey = `dashboard:admin:${module}:${districtFilter || 'all'}`;
+  return cached(cacheKey, 60_000, () => buildAdminDashboard(districtFilter, module));
 };
 
-const buildAdminDashboard = async (districtFilter) => {
+const buildAdminDashboard = async (districtFilter, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const permitWhere = districtFilter ? { district: districtFilter } : {};
 
   const today = new Date();
@@ -192,7 +194,8 @@ const buildAdminDashboard = async (districtFilter) => {
   };
 };
 
-export const getClientDashboard = async (userId) => {
+export const getClientDashboard = async (userId, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const [permits, recentNotifications, unreadCount] = await Promise.all([
     prisma.permit.findMany({
       where: { userId },
@@ -216,7 +219,8 @@ export const getClientDashboard = async (userId) => {
   return { permits, recentNotifications, unreadCount };
 };
 
-export const getNotifications = async (user, limit = 20) => {
+export const getNotifications = async (user, limit = 20, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   if (user.role === 'CLIENT') {
     const permits = await prisma.permit.findMany({
       where: { userId: user.id },
@@ -247,7 +251,8 @@ export const getNotifications = async (user, limit = 20) => {
   })));
 };
 
-export const getAuditLogs = async (query) => {
+export const getAuditLogs = async (query, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const { page = 1, limit = 20, action, entityType, entityId } = query;
   const where = {};
   if (action) where.action = action;

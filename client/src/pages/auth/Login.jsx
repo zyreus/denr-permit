@@ -24,7 +24,7 @@ export default function Login() {
         navigate('/force-change-password');
         return;
       }
-      navigate(isAdmin(user.role) ? '/admin/dashboard' : '/client/dashboard');
+      navigate('/permit-selection');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Login failed');
     } finally {

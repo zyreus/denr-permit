@@ -1,4 +1,4 @@
-import prisma from '../config/database.js';
+import { getPrismaForModule } from '../utils/modulePrisma.js';
 import { calculatePermitStatus, parseDate, buildPagination } from '../utils/helpers.js';
 import { hashPassword } from '../utils/password.js';
 import { AppError } from '../utils/response.js';
@@ -59,7 +59,8 @@ const buildPermitWhere = (filters, districtFilter) => {
   return where;
 };
 
-export const getPermits = async (query, districtFilter) => {
+export const getPermits = async (query, districtFilter, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const { page = 1, limit = 10, sortBy = 'createdAt', sortOrder = 'desc', ...filters } = query;
   const where = buildPermitWhere(filters, districtFilter);
   const safeSortBy = PERMIT_SORT_FIELDS.has(sortBy) ? sortBy : 'createdAt';
@@ -117,7 +118,8 @@ export const getPermits = async (query, districtFilter) => {
   return { permits: enrichedPermits, pagination: buildPagination(page, take, total) };
 };
 
-export const getPermitById = async (id, userId = null) => {
+export const getPermitById = async (id, userId = null, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const where = { id: parseInt(id, 10) };
   if (userId) where.userId = userId;
 
@@ -144,7 +146,7 @@ const slugifyUsername = (value) => String(value || '')
   .replace(/^\.+|\.+$/g, '')
   .slice(0, 40);
 
-const generateUniqueUsername = async ({ requested, fullname, email }) => {
+const generateUniqueUsername = async (prisma, { requested, fullname, email }) => {
   const emailBase = String(email || '').split('@')[0];
   const base = slugifyUsername(requested || fullname || emailBase) || `client${Math.floor(100 + Math.random() * 900)}`;
   let candidate = base;
@@ -156,7 +158,8 @@ const generateUniqueUsername = async ({ requested, fullname, email }) => {
   return candidate;
 };
 
-export const createPermit = async (data, user, ipAddress) => {
+export const createPermit = async (data, user, ipAddress, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const status = calculatePermitStatus(parseDate(data.dateExpy));
   if (!data.clientEmail) throw new AppError('Client email is required', 400);
   if (!data.contactNumber) throw new AppError('Contact number is required', 400);
@@ -165,7 +168,7 @@ export const createPermit = async (data, user, ipAddress) => {
 
   const tempPassword = generateTemporaryPassword();
   const hashedPassword = await hashPassword(tempPassword);
-  const username = await generateUniqueUsername({
+  const username = await generateUniqueUsername(prisma, {
     requested: data.username,
     fullname: data.permHoldr,
     email: data.clientEmail,
@@ -260,7 +263,8 @@ export const createPermit = async (data, user, ipAddress) => {
   return { ...saved, client: saved.user };
 };
 
-export const updatePermit = async (id, data, user, ipAddress) => {
+export const updatePermit = async (id, data, user, ipAddress, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const allowed = [
     'region', 'penro', 'district', 'cenro', 'muniCity', 'psgc', 'capDr',
     'permHoldr', 'northings', 'eastings', 'remarks', 'permNo', 'proprietor', 'typeLd',
@@ -391,7 +395,8 @@ export const updatePermit = async (id, data, user, ipAddress) => {
   return { ...saved, client: saved.user };
 };
 
-export const deletePermit = async (id, user, ipAddress) => {
+export const deletePermit = async (id, user, ipAddress, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const permit = await prisma.permit.delete({ where: { id: parseInt(id, 10) } });
   await createAuditLog({
     action: 'DELETE_PERMIT',
@@ -405,7 +410,8 @@ export const deletePermit = async (id, user, ipAddress) => {
   return permit;
 };
 
-export const bulkDeletePermits = async (ids, user, ipAddress) => {
+export const bulkDeletePermits = async (ids, user, ipAddress, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const result = await prisma.permit.deleteMany({
     where: { id: { in: ids.map((id) => parseInt(id, 10)) } },
   });
@@ -419,7 +425,8 @@ export const bulkDeletePermits = async (ids, user, ipAddress) => {
   return result;
 };
 
-export const renewPermit = async (id, data, user, ipAddress) => {
+export const renewPermit = async (id, data, user, ipAddress, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const permit = await prisma.permit.findUnique({ where: { id: parseInt(id, 10) } });
   if (!permit) throw new Error('Permit not found');
 
@@ -492,7 +499,8 @@ export const renewPermit = async (id, data, user, ipAddress) => {
   return { permit: updated, history };
 };
 
-export const importPermitsFromExcel = async (filePath, user, ipAddress) => {
+export const importPermitsFromExcel = async (filePath, user, ipAddress, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const workbook = XLSX.readFile(filePath);
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json(sheet);
@@ -556,7 +564,8 @@ export const importPermitsFromExcel = async (filePath, user, ipAddress) => {
   return { imported, skipped, errors, total: rows.length };
 };
 
-export const exportPermitsToExcel = async (filters, districtFilter) => {
+export const exportPermitsToExcel = async (filters, districtFilter, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const where = buildPermitWhere(filters, districtFilter);
   const permits = await prisma.permit.findMany({
     where,
@@ -579,7 +588,8 @@ export const exportPermitsToExcel = async (filters, districtFilter) => {
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 };
 
-export const generatePermitQR = async (id) => {
+export const generatePermitQR = async (id, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const permit = await prisma.permit.findUnique({ where: { id: parseInt(id, 10) } });
   if (!permit) throw new Error('Permit not found');
 
@@ -587,7 +597,8 @@ export const generatePermitQR = async (id) => {
   return QRCode.toDataURL(verifyUrl, { width: 300, margin: 2, color: { dark: '#1B5E20' } });
 };
 
-export const globalSearch = async (query, districtFilter) => {
+export const globalSearch = async (query, districtFilter, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const where = buildPermitWhere({ search: query }, districtFilter);
   return prisma.permit.findMany({
     where,
@@ -599,7 +610,8 @@ export const globalSearch = async (query, districtFilter) => {
   });
 };
 
-export const getFilterOptions = async (districtFilter) => {
+export const getFilterOptions = async (districtFilter, module = 'wood') => {
+  const prisma = getPrismaForModule(module);
   const where = districtFilter ? { district: districtFilter } : {};
 
   const [regions, penros, districts, cenros, municipalities, landTypes] = await Promise.all([

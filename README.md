@@ -48,7 +48,8 @@ cp server/.env.example server/.env
 Edit `server/.env` with your MySQL credentials and SMTP settings:
 
 ```env
-DATABASE_URL="mysql://root:yourpassword@localhost:3306/dentr_permits"
+  DATABASE_URL_WOOD="mysql://root:yourpassword@localhost:3306/denr_wood_processing"
+  DATABASE_URL_DEALER="mysql://root:yourpassword@localhost:3306/denr_lumber_dealer"
 JWT_SECRET=your-secret-key
 MAIL_HOST=smtp.gmail.com
 MAIL_PORT=587
@@ -187,7 +188,8 @@ Set production values:
 NODE_ENV=production
 PORT=5000
 CLIENT_URL=https://your-domain.com
-DATABASE_URL="mysql://dbuser:dbpass@localhost:3306/dentr_permits"
+  DATABASE_URL_WOOD="mysql://dbuser:dbpass@localhost:3306/denr_wood_processing"
+  DATABASE_URL_DEALER="mysql://dbuser:dbpass@localhost:3306/denr_lumber_dealer"
 JWT_SECRET=<generate-a-strong-secret>
 MAIL_HOST=smtp.your-provider.com
 MAIL_USER=your-email

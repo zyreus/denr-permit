@@ -5,9 +5,12 @@ import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import session from 'express-session';
 import { env } from './config/env.js';
 import routes from './routes/index.js';
 import { errorHandler, notFound } from './middlewares/errorHandler.js';
+import { resolvePermitModule } from './utils/permitModule.js';
+import { asyncLocalStorage } from './config/database.js';
 import { startCronJobs } from './services/cronService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -57,6 +60,28 @@ app.use('/api/auth/forgot-password', authLimiter);
 // Body parsing
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
+
+// Session storage for selected permit module
+app.use(session({
+  name: 'denr_session',
+  secret: env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    secure: env.NODE_ENV === 'production',
+    httpOnly: true,
+    sameSite: 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  },
+}));
+
+app.use((req, res, next) => {
+  // The module is selected explicitly after login.  Never silently write a
+  // fallback into the session or a request can leak into the wood database.
+  const module = resolvePermitModule(req);
+  req.permitModule = module;
+  asyncLocalStorage.run({ permitModule: module || 'wood' }, () => next());
+});
 
 // Static files (immutable cache for processed images)
 app.use('/uploads', express.static(path.join(__dirname, '../uploads'), {

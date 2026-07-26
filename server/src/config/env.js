@@ -1,6 +1,17 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
+const moduleDatabaseUrl = (explicitUrl, databaseName) => {
+  if (explicitUrl) return explicitUrl;
+  if (!process.env.DATABASE_URL) return undefined;
+
+  // Preserve the configured host and credentials while ensuring that the
+  // legacy single URL is never used as a shared portal database.
+  const url = new URL(process.env.DATABASE_URL);
+  url.pathname = `/${databaseName}`;
+  return url.toString();
+};
+
 export const env = {
   NODE_ENV: process.env.NODE_ENV || 'development',
   PORT: parseInt(process.env.PORT || '5000', 10),
@@ -16,4 +27,7 @@ export const env = {
   MAIL_FROM: process.env.MAIL_FROM || 'DENR Permit System <noreply@denr.gov.ph>',
   APP_NAME: process.env.APP_NAME || 'DENR Permit System',
   APP_URL: process.env.APP_URL || 'http://localhost:5000',
+  SESSION_SECRET: process.env.SESSION_SECRET || 'denr-secret',
+  DATABASE_URL_WOOD: moduleDatabaseUrl(process.env.DATABASE_URL_WOOD, 'denr_wood_processing'),
+  DATABASE_URL_DEALER: moduleDatabaseUrl(process.env.DATABASE_URL_DEALER, 'denr_lumber_dealer'),
 };

@@ -1,6 +1,7 @@
 import { verifyAccessToken } from '../utils/jwt.js';
 import { AppError } from '../utils/response.js';
 import prisma from '../config/database.js';
+import { resolvePermitModule } from '../utils/permitModule.js';
 
 export const authenticate = async (req, res, next) => {
   try {
@@ -12,11 +13,13 @@ export const authenticate = async (req, res, next) => {
     const token = authHeader.split(' ')[1];
     const decoded = verifyAccessToken(token);
 
+    req.permitModule = resolvePermitModule(req);
+    if (!req.permitModule) throw new AppError('Select a permit module first', 403);
+
     const user = await prisma.user.findUnique({ where: { id: decoded.id } });
     if (!user) throw new AppError('User not found', 401);
     if (user.status !== 'ACTIVE') throw new AppError('Account is not active', 403);
     req.user = { ...user, userType: user.role === 'CLIENT' ? 'client' : 'admin' };
-
     next();
   } catch (error) {
     if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {

@@ -1,4 +1,4 @@
-import prisma from '../config/database.js';
+import { getPrismaForModule } from '../utils/modulePrisma.js';
 
 export const createAuditLog = async ({
   action,
@@ -7,8 +7,10 @@ export const createAuditLog = async ({
   details = null,
   ipAddress = null,
   userId = null,
+  module = null,
 }) => {
   try {
+    const prisma = module ? getPrismaForModule(module) : (await import('../config/database.js')).default;
     await prisma.auditLog.create({
       data: {
         action,

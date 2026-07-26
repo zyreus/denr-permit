@@ -34,20 +34,22 @@ async function main() {
   });
 
   // Sample Client User
-  const clientUser = await prisma.user.upsert({
-    where: { email: 'client@example.com' },
-    update: {},
-    create: {
-      fullname: 'Juan Dela Cruz',
-      email: 'client@example.com',
-      username: 'juan.delacruz',
-      password: hashedPassword,
-      role: 'CLIENT',
-      status: 'ACTIVE',
-      contactNumber: '09171234567',
-      address: '123 Main St, Manila',
-    },
-  });
+  let clientUser = await prisma.user.findUnique({ where: { email: 'client@example.com' } });
+  if (!clientUser) {
+    const usernameTaken = await prisma.user.findUnique({ where: { username: 'juan.delacruz' } });
+    clientUser = await prisma.user.create({
+      data: {
+        fullname: 'Juan Dela Cruz',
+        email: 'client@example.com',
+        username: usernameTaken ? null : 'juan.delacruz',
+        password: hashedPassword,
+        role: 'CLIENT',
+        status: 'ACTIVE',
+        contactNumber: '09171234567',
+        address: '123 Main St, Manila',
+      },
+    });
+  }
 
   // Sample Permits
   const permits = [

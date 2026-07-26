@@ -11,9 +11,29 @@ import { AppError } from '../utils/response.js';
 import { createAuditLog } from './auditService.js';
 import { sendEmail } from './emailService.js';
 import { env } from '../config/env.js';
+import { getPrismaForModule } from '../utils/modulePrisma.js';
 
-export const login = async (email, password, userType, ipAddress) => {
-  const account = await prisma.user.findUnique({ where: { email } });
+const findUserByEmail = async (email, module = null) => {
+  if (module) {
+    const client = getPrismaForModule(module);
+    const user = await client.user.findUnique({ where: { email } });
+    return { user, module };
+  }
+
+  const woodClient = getPrismaForModule('wood');
+  const dealerClient = getPrismaForModule('dealer');
+
+  const user = await woodClient.user.findUnique({ where: { email } });
+  if (user) return { user, module: 'wood' };
+
+  const dealerUser = await dealerClient.user.findUnique({ where: { email } });
+  if (dealerUser) return { user: dealerUser, module: 'dealer' };
+
+  return { user: null, module: null };
+};
+
+export const login = async (email, password, userType, ipAddress, module = null) => {
+  const { user: account, module: resolvedModule } = await findUserByEmail(email, module);
 
   if (!account) {
     throw new AppError(
@@ -42,7 +62,8 @@ export const login = async (email, password, userType, ipAddress) => {
   const accessToken = generateAccessToken(payload);
   const refreshToken = generateRefreshToken(payload);
 
-  await prisma.refreshToken.create({
+  const authClient = getPrismaForModule(resolvedModule || module || 'wood');
+  await authClient.refreshToken.create({
     data: {
       token: refreshToken,
       userId: account.id,
@@ -50,7 +71,7 @@ export const login = async (email, password, userType, ipAddress) => {
     },
   });
 
-  const updated = await prisma.user.update({
+  const updated = await authClient.user.update({
     where: { id: account.id },
     data: { lastLoginAt: new Date() },
   });
@@ -60,6 +81,7 @@ export const login = async (email, password, userType, ipAddress) => {
     details: { email },
     ipAddress,
     userId: account.id,
+    module: resolvedModule || module || 'wood',
   });
 
   return {
@@ -67,12 +89,19 @@ export const login = async (email, password, userType, ipAddress) => {
     accessToken,
     refreshToken,
     mustChangePassword: updated.mustChangePassword,
+    permitModule: resolvedModule || module || 'wood',
   };
 };
 
-export const refreshAccessToken = async (token) => {
+export const refreshAccessToken = async (token, module = null) => {
   const decoded = verifyRefreshToken(token);
-  const stored = await prisma.refreshToken.findUnique({ where: { token } });
+  const authClient = module ? getPrismaForModule(module) : null;
+
+  const stored = authClient
+    ? await authClient.refreshToken.findUnique({ where: { token } })
+    : await getPrismaForModule('wood').refreshToken.findUnique({ where: { token } })
+      || await getPrismaForModule('dealer').refreshToken.findUnique({ where: { token } });
+
   if (!stored || stored.expiresAt < new Date()) {
     throw new Error('Invalid refresh token');
   }
@@ -81,24 +110,26 @@ export const refreshAccessToken = async (token) => {
   return { accessToken: generateAccessToken(payload) };
 };
 
-export const logout = async (token, user, ipAddress) => {
+export const logout = async (token, user, ipAddress, module = 'wood') => {
+  const authClient = getPrismaForModule(module);
   if (token) {
-    await prisma.refreshToken.deleteMany({ where: { token } }).catch(() => {});
+    await authClient.refreshToken.deleteMany({ where: { token } }).catch(() => {});
   }
   await createAuditLog({
     action: 'LOGOUT',
     ipAddress,
     userId: user.id,
+    module,
   });
 };
 
-export const forgotPassword = async (email, userType) => {
-  const account = await prisma.user.findUnique({ where: { email } });
+export const forgotPassword = async (email, userType, module = null) => {
+  const { user: account } = await findUserByEmail(email, module);
 
   if (!account) return { message: 'If the email exists, a reset link has been sent' };
 
   const token = generateResetToken();
-  await prisma.passwordReset.create({
+  await getPrismaForModule(module || (account.role ? module : 'wood')).passwordReset.create({
     data: {
       email,
       token,
@@ -118,30 +149,47 @@ export const forgotPassword = async (email, userType) => {
   return { message: 'If the email exists, a reset link has been sent' };
 };
 
-export const resetPassword = async (token, password) => {
-  const reset = await prisma.passwordReset.findUnique({ where: { token } });
+export const resetPassword = async (token, password, module = null) => {
+  const client = module ? getPrismaForModule(module) : getPrismaForModule('wood');
+  let reset = await client.passwordReset.findUnique({ where: { token } });
+  if (!reset) {
+    const otherClient = client === getPrismaForModule('wood') ? getPrismaForModule('dealer') : getPrismaForModule('wood');
+    reset = await otherClient.passwordReset.findUnique({ where: { token } });
+    if (reset) {
+      client = otherClient;
+    }
+  }
   if (!reset || reset.used || reset.expiresAt < new Date()) {
     throw new Error('Invalid or expired reset token');
   }
 
   const hashed = await hashPassword(password);
-  await prisma.user.update({
+  await client.user.update({
     where: { email: reset.email },
     data: { password: hashed, mustChangePassword: false },
   });
 
-  await prisma.passwordReset.update({ where: { id: reset.id }, data: { used: true } });
+  await client.passwordReset.update({ where: { id: reset.id }, data: { used: true } });
   return { message: 'Password reset successfully' };
 };
 
-export const changePassword = async (userId, currentPassword, newPassword) => {
-  const account = await prisma.user.findUnique({ where: { id: userId } });
+export const changePassword = async (userId, currentPassword, newPassword, module = null) => {
+  const authClient = module ? getPrismaForModule(module) : getPrismaForModule('wood');
+  let account = await authClient.user.findUnique({ where: { id: userId } });
+  if (!account) {
+    const otherClient = authClient === getPrismaForModule('wood') ? getPrismaForModule('dealer') : getPrismaForModule('wood');
+    account = await otherClient.user.findUnique({ where: { id: userId } });
+    if (account) {
+      authClient = otherClient;
+    }
+  }
+  if (!account) throw new Error('User not found');
 
   const valid = await comparePassword(currentPassword, account.password);
   if (!valid) throw new Error('Current password is incorrect');
 
   const hashed = await hashPassword(newPassword);
-  await prisma.user.update({
+  await authClient.user.update({
     where: { id: userId },
     data: { password: hashed, mustChangePassword: false },
   });

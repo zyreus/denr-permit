@@ -3,11 +3,14 @@ import axios from 'axios';
 const api = axios.create({
   baseURL: '/api',
   headers: { 'Content-Type': 'application/json' },
+  withCredentials: true,
 });
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('accessToken');
+  const permitModule = localStorage.getItem('permitModule');
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (permitModule) config.headers['X-Permit-Module'] = permitModule;
   return config;
 });
 
@@ -39,6 +42,8 @@ export default api;
 // Auth
 export const authAPI = {
   login: (data) => api.post('/auth/login', data),
+  selectPermitModule: (module) => api.post('/auth/module', { module }),
+  logoutModule: () => api.post('/auth/logout-module'),
   logout: (data) => api.post('/auth/logout', data),
   forgotPassword: (data) => api.post('/auth/forgot-password', data),
   resetPassword: (data) => api.post('/auth/reset-password', data),

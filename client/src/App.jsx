@@ -15,6 +15,7 @@ import ForgotPassword from './pages/auth/ForgotPassword';
 import ResetPassword from './pages/auth/ResetPassword';
 import ForceChangePassword from './pages/auth/ForceChangePassword';
 import VerifyPermit from './pages/public/VerifyPermit';
+import PermitModuleSelection from './pages/shared/PermitModuleSelection';
 
 // Lazy: heavy admin/client pages (code-split)
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
@@ -45,6 +46,10 @@ function RootRedirect() {
   const { user, loading } = useAuth();
   if (loading) return <LoadingScreen />;
   if (!user) return <Navigate to="/login" replace />;
+
+  const permitModule = localStorage.getItem('permitModule');
+  if (!permitModule) return <Navigate to="/permit-selection" replace />;
+
   return <Navigate to={user.role === 'CLIENT' ? '/client/dashboard' : '/admin/dashboard'} replace />;
 }
 
@@ -61,6 +66,11 @@ function AppRoutes() {
       <Route path="/force-change-password" element={
         <ProtectedRoute>
           <ForceChangePassword />
+        </ProtectedRoute>
+      } />
+      <Route path="/permit-selection" element={
+        <ProtectedRoute>
+          <PermitModuleSelection />
         </ProtectedRoute>
       } />
       <Route path="/verify/:permNo" element={<VerifyPermit />} />

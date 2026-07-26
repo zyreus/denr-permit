@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,6 +13,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useConfirm } from '../contexts/ConfirmContext';
 import { isSuperAdmin } from '../utils/helpers';
 import { clientNotificationAPI } from '../services/api';
+import { authAPI } from '../services/api';
 
 const adminLinks = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: HomeIcon },
@@ -44,6 +45,19 @@ export default function DashboardLayout() {
     (l) => !l.superOnly || isSuperAdmin(user?.role)
   );
 
+  const [activeModuleTitle, setActiveModuleTitle] = useState('Select Permit Module');
+
+  useEffect(() => {
+    const permitModule = localStorage.getItem('permitModule');
+    setActiveModuleTitle(
+      permitModule === 'lumber_dealer'
+        ? 'Lumber Dealer (L.D.)'
+        : permitModule === 'wood_processing'
+          ? 'Wood Processing Permit'
+          : 'Select Permit Module'
+    );
+  }, []);
+
   const { data: unreadData } = useQuery({
     queryKey: ['notificationUnread'],
     queryFn: () => clientNotificationAPI.unread().then((r) => r.data.data),
@@ -53,11 +67,17 @@ export default function DashboardLayout() {
   const unreadCount = unreadData?.count || 0;
 
   const handleLogout = async () => {
+    try { await authAPI.logoutModule(); } catch { /* keep account signed in locally */ }
+    localStorage.removeItem('permitModule');
+    navigate('/permit-selection');
+  };
+
+  const handleLogoutAccount = async () => {
     const ok = await confirm({
       type: 'warning',
-      title: 'Logout',
-      message: 'Are you sure you want to logout?',
-      confirmText: 'Logout',
+      title: 'Log Out Account',
+      message: 'Are you sure you want to sign out from your account?',
+      confirmText: 'Log Out Account',
       cancelText: 'Stay Logged In',
     });
     if (!ok) return;
@@ -91,16 +111,10 @@ export default function DashboardLayout() {
               <div className="min-w-0">
                 <h1 className="font-bold text-sm text-gray-900 dark:text-gray-100 leading-tight">Permit System</h1>
                 <p className="text-xs text-gray-500 dark:text-gray-400">Monitoring Portal</p>
+                <div className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                  <span className="truncate">{activeModuleTitle}</span>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setSidebarCollapsed(true)}
-                className="ml-auto hidden lg:flex w-8 h-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
-                aria-label="Hide sidebar"
-                title="Hide sidebar"
-              >
-                <ChevronLeftIcon className="w-5 h-5" />
-              </button>
             </div>
           </div>
 
@@ -127,10 +141,14 @@ export default function DashboardLayout() {
             })}
           </nav>
 
-          <div className="mt-auto p-3 border-t border-gray-100 dark:border-gray-800 shrink-0">
-            <button onClick={handleLogout} className="sidebar-link sidebar-link-inactive w-full text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300">
+          <div className="mt-auto p-3 border-t border-gray-100 dark:border-gray-800 shrink-0 space-y-2">
+            <button onClick={handleLogout} className="sidebar-link sidebar-link-inactive w-full">
               <ArrowRightOnRectangleIcon className="w-5 h-5" />
               Logout
+            </button>
+            <button onClick={handleLogoutAccount} className="sidebar-link sidebar-link-inactive w-full text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300">
+              <ArrowRightOnRectangleIcon className="w-5 h-5" />
+              Log Out Account
             </button>
           </div>
         </div>
@@ -142,15 +160,6 @@ export default function DashboardLayout() {
           <div className="flex items-center gap-3">
             <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200">
               {sidebarOpen ? <XMarkIcon className="w-5 h-5" /> : <Bars3Icon className="w-5 h-5" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed((prev) => !prev)}
-              className="hidden lg:flex p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200"
-              aria-label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
-              title={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
-            >
-              {sidebarCollapsed ? <ChevronRightIcon className="w-5 h-5" /> : <ChevronLeftIcon className="w-5 h-5" />}
             </button>
             <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100 hidden sm:block">
               {links.find((l) => location.pathname.startsWith(l.to))?.label || 'Dashboard'}
