@@ -1,7 +1,7 @@
 {
   "name": "dentr-permit-server",
   "version": "1.0.0",
-  "description": "DENR Permit Collection and Expiration Monitoring System - Backend",
+  "description": "DENR Permit and Expiration Monitoring System - Backend",
   "main": "src/server.js",
   "type": "module",
   "scripts": {

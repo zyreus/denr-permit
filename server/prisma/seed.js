@@ -87,23 +87,6 @@ async function main() {
     });
   }
 
-  // Sample Collections
-  const permit1 = await prisma.permit.findUnique({ where: { permNo: 'DENR-2024-0001' } });
-  if (permit1) {
-    await prisma.collection.upsert({
-      where: { id: 1 },
-      update: {},
-      create: {
-        permitId: permit1.id,
-        orNumber: 'OR-2024-001',
-        amount: 5000.00,
-        collectionDate: new Date(),
-        collector: 'District Administrator',
-        remarks: 'Annual permit fee',
-      },
-    });
-  }
-
   console.log('✅ Seed completed!');
   console.log('   Admin: admin@denr.gov.ph / Admin@123');
   console.log('   District Admin: district@denr.gov.ph / Admin@123');

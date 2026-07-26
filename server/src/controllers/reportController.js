@@ -30,11 +30,6 @@ export const municipalityReport = asyncHandler(async (req, res) => {
   sendSuccess(res, data);
 });
 
-export const collectionReport = asyncHandler(async (req, res) => {
-  const data = await reportService.getCollectionReport(req.query, req.districtFilter);
-  sendSuccess(res, data);
-});
-
 export const exportReport = asyncHandler(async (req, res) => {
   const { type } = req.params;
   let data, filename;
@@ -51,11 +46,6 @@ export const exportReport = asyncHandler(async (req, res) => {
     case 'expiring':
       data = await reportService.getExpiringReport(req.districtFilter, req.query.days);
       filename = 'expiring-report.xlsx';
-      break;
-    case 'collections':
-      const report = await reportService.getCollectionReport(req.query, req.districtFilter);
-      data = report.collections;
-      filename = 'collection-report.xlsx';
       break;
     default:
       return res.status(400).json({ success: false, message: 'Invalid report type' });

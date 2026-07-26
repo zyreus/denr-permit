@@ -57,9 +57,6 @@ enum AuditAction {
   DELETE_PERMIT
   BULK_DELETE
   IMPORT_PERMIT
-  CREATE_COLLECTION
-  UPDATE_COLLECTION
-  DELETE_COLLECTION
   RENEW_PERMIT
   UPDATE_PROFILE
   CHANGE_PASSWORD
@@ -163,7 +160,6 @@ model Permit {
   updatedAt        DateTime       @updatedAt @map("updated_at")
 
   user             User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
-  collections      Collection[]
   notificationLogs NotificationLog[]
   renewalHistory   RenewalHistory[]
   photos           PermitPhoto[]
@@ -260,23 +256,6 @@ model PermitTimeline {
   @@index([permitId])
   @@index([createdAt])
   @@map("permit_timeline")
-}
-
-model Collection {
-  id             Int      @id @default(autoincrement())
-  permitId       Int      @map("permit_id")
-  orNumber       String   @map("or_number")
-  amount         Decimal  @db.Decimal(12, 2)
-  collectionDate DateTime @map("collection_date")
-  collector      String?
-  remarks        String?  @db.Text
-  createdAt      DateTime @default(now()) @map("created_at")
-
-  permit Permit @relation(fields: [permitId], references: [id], onDelete: Cascade)
-
-  @@index([collectionDate])
-  @@index([permitId])
-  @@map("collections")
 }
 
 model NotificationLog {

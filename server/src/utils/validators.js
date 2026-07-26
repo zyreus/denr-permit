@@ -70,15 +70,6 @@ export const permitSchema = z.object({
   locationSource: z.string().optional().nullable(),
 });
 
-export const collectionSchema = z.object({
-  permitId: z.number({ required_error: 'Permit is required' }),
-  orNumber: z.string().min(1, 'OR number is required'),
-  amount: z.number().positive('Amount must be positive'),
-  collectionDate: z.string().min(1, 'Collection date is required'),
-  collector: z.string().optional().nullable(),
-  remarks: z.string().optional().nullable(),
-});
-
 export const renewPermitSchema = z.object({
   dateIssd: z.string().min(1, 'Issue date is required'),
   dateExpy: z.string().min(1, 'Expiration date is required'),

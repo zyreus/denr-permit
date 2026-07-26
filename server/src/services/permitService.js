@@ -127,7 +127,6 @@ export const getPermitById = async (id, userId = null, module = 'wood') => {
     where,
     include: {
       user: { select: { id: true, fullname: true, email: true, username: true, contactNumber: true, role: true, status: true, lastLoginAt: true } },
-      collections: { orderBy: { collectionDate: 'desc' } },
       renewalHistory: { orderBy: { renewedAt: 'desc' } },
       notificationLogs: { orderBy: { sentAt: 'desc' }, take: 20 },
     },

@@ -3,7 +3,7 @@ import { Dialog, Transition, Tab } from '@headlessui/react';
 import { useQuery } from '@tanstack/react-query';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { mapAPI, permitAPI } from '../../services/api';
-import { formatCurrency, formatDate, formatDateTime, getStatusBadge, getStatusLabel, mediaUrl } from '../../utils/helpers';
+import { formatDate, formatDateTime, getStatusBadge, getStatusLabel, mediaUrl } from '../../utils/helpers';
 import PermitPhotosPanel from './PermitPhotosPanel';
 
 function classNames(...classes) {
@@ -26,7 +26,7 @@ export default function GeoDetailDrawer({ permitId, onClose, onEdit, onRenew, on
     enabled: open,
   });
 
-  const tabs = ['General', 'Client', 'Renewals', 'Emails', 'Collections', 'Photos', 'QR'];
+  const tabs = ['General', 'Client', 'Renewals', 'Emails', 'Photos', 'QR'];
 
   return (
     <Transition show={open} as={Fragment}>
@@ -188,21 +188,6 @@ export default function GeoDetailDrawer({ permitId, onClose, onEdit, onRenew, on
                                       <p className="text-gray-400">{formatDateTime(n.sentAt)}</p>
                                     </div>
                                     <span className="text-xs">{n.status}</span>
-                                  </div>
-                                )}
-                              />
-                            </Tab.Panel>
-                            <Tab.Panel>
-                              <HistoryList
-                                items={permit.collections}
-                                empty="No collection history"
-                                render={(c) => (
-                                  <div className="flex justify-between">
-                                    <div>
-                                      <p className="font-medium">{c.orNumber}</p>
-                                      <p className="text-gray-400">{formatDate(c.collectionDate)}</p>
-                                    </div>
-                                    <span className="text-primary font-semibold">{formatCurrency(c.amount)}</span>
                                   </div>
                                 )}
                               />

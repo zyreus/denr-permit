@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import authRoutes from './authRoutes.js';
 import permitRoutes from './permitRoutes.js';
-import collectionRoutes from './collectionRoutes.js';
 import dashboardRoutes from './dashboardRoutes.js';
 import reportRoutes from './reportRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
@@ -18,7 +17,6 @@ router.get('/health', (req, res) => {
 
 router.use('/auth', authRoutes);
 router.use('/permits', permitRoutes);
-router.use('/collections', collectionRoutes);
 router.use('/dashboard', dashboardRoutes);
 router.use('/reports', reportRoutes);
 router.use('/notifications', notificationRoutes);

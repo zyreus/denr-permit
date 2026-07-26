@@ -100,18 +100,6 @@ export const photoAPI = {
   search: (params) => api.get('/photos/search', { params }),
 };
 
-// Collections
-export const collectionAPI = {
-  getAll: (params) => api.get('/collections', { params }),
-  getById: (id) => api.get(`/collections/${id}`),
-  create: (data) => api.post('/collections', data),
-  update: (id, data) => api.put(`/collections/${id}`, data),
-  delete: (id) => api.delete(`/collections/${id}`),
-  stats: () => api.get('/collections/stats'),
-  chart: (params) => api.get('/collections/chart', { params }),
-  export: (params) => api.get('/collections/export', { params, responseType: 'blob' }),
-};
-
 // Dashboard
 export const dashboardAPI = {
   admin: () => api.get('/dashboard/admin'),
@@ -127,7 +115,6 @@ export const reportAPI = {
   expiring: (params) => api.get('/reports/expiring', { params }),
   districts: () => api.get('/reports/districts'),
   municipalities: (params) => api.get('/reports/municipalities', { params }),
-  collections: (params) => api.get('/reports/collections', { params }),
   export: (type, params) => api.get(`/reports/export/${type}`, { params, responseType: 'blob' }),
   users: () => api.get('/reports/users'),
   createUser: (data) => api.post('/reports/users', data),

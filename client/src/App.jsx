@@ -20,7 +20,6 @@ import PermitModuleSelection from './pages/shared/PermitModuleSelection';
 // Lazy: heavy admin/client pages (code-split)
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const PermitsPage = lazy(() => import('./pages/admin/PermitsPage'));
-const CollectionsPage = lazy(() => import('./pages/admin/CollectionsPage'));
 const GeoTrackingPage = lazy(() => import('./pages/admin/GeoTrackingPage'));
 const ReportsPage = lazy(() => import('./pages/admin/ReportsPage'));
 const UsersPage = lazy(() => import('./pages/admin/UsersPage'));
@@ -84,7 +83,6 @@ function AppRoutes() {
         <Route path="dashboard" element={<LazyPage><AdminDashboard /></LazyPage>} />
         <Route path="permits" element={<LazyPage><PermitsPage /></LazyPage>} />
         <Route path="geo-tracking" element={<LazyPage><GeoTrackingPage /></LazyPage>} />
-        <Route path="collections" element={<LazyPage><CollectionsPage /></LazyPage>} />
         <Route path="reports" element={<LazyPage><ReportsPage /></LazyPage>} />
         <Route path="clients" element={<Navigate to="/admin/users?role=CLIENT" replace />} />
         <Route path="users" element={<LazyPage><UsersPage /></LazyPage>} />

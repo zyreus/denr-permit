@@ -144,7 +144,7 @@ ${OFFICE_LETTERHEAD.republic}`;
     <div class="footer">
       <p class="office">${OFFICE_LETTERHEAD.cenro}</p>
       <p>${OFFICE_LETTERHEAD.province}</p>
-      <p>&copy; ${new Date().getFullYear()} DENR Permit Collection and Expiration Monitoring System</p>
+      <p>&copy; ${new Date().getFullYear()} DENR Permit and Expiration Monitoring System</p>
       <p>This is an automated message. Please do not reply.</p>
     </div>
   </div>
@@ -193,7 +193,7 @@ const getEmailTemplate = (title, body, permit) => `
     <div class="footer">
       <p>${OFFICE_LETTERHEAD.cenro}</p>
       <p>${OFFICE_LETTERHEAD.province}</p>
-      <p>&copy; ${new Date().getFullYear()} DENR Permit Collection and Expiration Monitoring System</p>
+      <p>&copy; ${new Date().getFullYear()} DENR Permit and Expiration Monitoring System</p>
     </div>
   </div>
 </body>

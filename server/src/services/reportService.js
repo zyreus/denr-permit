@@ -84,31 +84,6 @@ export const getMunicipalityReport = async (district) => {
   }));
 };
 
-export const getCollectionReport = async (filters, districtFilter) => {
-  const where = {};
-  if (districtFilter) where.permit = { district: districtFilter };
-  if (filters.district) where.permit = { district: filters.district };
-
-  if (filters.dateFrom || filters.dateTo) {
-    where.collectionDate = {};
-    if (filters.dateFrom) where.collectionDate.gte = new Date(filters.dateFrom);
-    if (filters.dateTo) {
-      const end = new Date(filters.dateTo);
-      end.setHours(23, 59, 59, 999);
-      where.collectionDate.lte = end;
-    }
-  }
-
-  const collections = await prisma.collection.findMany({
-    where,
-    include: { permit: { select: { permNo: true, permHoldr: true, district: true, muniCity: true } } },
-    orderBy: { collectionDate: 'desc' },
-  });
-
-  const total = collections.reduce((sum, c) => sum + parseFloat(c.amount), 0);
-  return { collections, total, count: collections.length };
-};
-
 export const exportReportToExcel = (data, sheetName) => {
   const ws = XLSX.utils.json_to_sheet(data);
   const wb = XLSX.utils.book_new();

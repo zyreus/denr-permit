@@ -339,7 +339,6 @@ export const getMapPermitDetail = async (id, districtFilter) => {
     where: { id },
     include: {
       user: { select: { id: true, fullname: true, email: true, contactNumber: true, address: true } },
-      collections: { orderBy: { collectionDate: 'desc' }, take: 50 },
       notificationLogs: { orderBy: { sentAt: 'desc' }, take: 50 },
       renewalHistory: { orderBy: { renewedAt: 'desc' } },
       photos: {

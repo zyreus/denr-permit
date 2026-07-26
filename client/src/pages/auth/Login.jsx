@@ -41,9 +41,9 @@ export default function Login() {
             alt="Department of Environment and Natural Resources"
             className="w-24 h-24 object-contain mb-6 drop-shadow-lg"
           />
-          <h1 className="text-3xl font-bold mb-4">Permit Collection & Expiration Monitoring</h1>
+          <h1 className="text-3xl font-bold mb-4">Permit & Expiration Monitoring</h1>
           <p className="text-white/80 text-lg leading-relaxed">
-            Manage land permits, track collections, and receive automated expiration notifications.
+            Manage permits and receive automated expiration notifications.
           </p>
         </motion.div>
       </div>

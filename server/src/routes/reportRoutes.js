@@ -13,7 +13,6 @@ router.get('/expired', authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'), districtFilte
 router.get('/expiring', authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'), districtFilter, reportCtrl.expiringReport);
 router.get('/districts', authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'), reportCtrl.districtReport);
 router.get('/municipalities', authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'), reportCtrl.municipalityReport);
-router.get('/collections', authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'), districtFilter, reportCtrl.collectionReport);
 router.get('/export/:type', authorize('SUPER_ADMIN', 'DISTRICT_ADMIN'), districtFilter, reportCtrl.exportReport);
 
 // User management (Super Admin only)

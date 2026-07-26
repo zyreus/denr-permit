@@ -3,14 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { reportAPI } from '../../services/api';
-import { formatCurrency, formatDate, getStatusBadge, getStatusLabel, downloadBlob } from '../../utils/helpers';
+import { formatDate, getStatusBadge, getStatusLabel, downloadBlob } from '../../utils/helpers';
 import DataTable from 'react-data-table-component';
 
 const reportTypes = [
   { key: 'permits', label: 'Permit Report', endpoint: () => reportAPI.permits() },
   { key: 'expired', label: 'Expired Permits', endpoint: () => reportAPI.expired() },
   { key: 'expiring', label: 'Expiring Permits', endpoint: () => reportAPI.expiring({ days: 30 }) },
-  { key: 'collections', label: 'Collection Report', endpoint: () => reportAPI.collections() },
   { key: 'districts', label: 'District Report', endpoint: () => reportAPI.districts() },
   { key: 'municipalities', label: 'Municipality Report', endpoint: () => reportAPI.municipalities() },
 ];
@@ -31,7 +30,6 @@ export default function ReportsPage() {
       if (activeReport === 'permits') return reportAPI.permits(params).then((r) => r.data.data);
       if (activeReport === 'expired') return reportAPI.expired().then((r) => r.data.data);
       if (activeReport === 'expiring') return reportAPI.expiring({ days: 30 }).then((r) => r.data.data);
-      if (activeReport === 'collections') return reportAPI.collections(params).then((r) => r.data.data);
       if (activeReport === 'districts') return reportAPI.districts().then((r) => r.data.data);
       if (activeReport === 'municipalities') return reportAPI.municipalities().then((r) => r.data.data);
       return [];
@@ -43,7 +41,7 @@ export default function ReportsPage() {
       const params = {};
       if (dateFrom) params.dateFrom = dateFrom;
       if (dateTo) params.dateTo = dateTo;
-      const exportable = ['permits', 'expired', 'expiring', 'collections'];
+      const exportable = ['permits', 'expired', 'expiring'];
       if (exportable.includes(activeReport)) {
         const res = await reportAPI.export(activeReport, params);
         downloadBlob(res.data, `${activeReport}-report.xlsx`);
@@ -65,15 +63,6 @@ export default function ReportsPage() {
       { name: 'District', selector: (r) => r.district },
       { name: 'Count', selector: (r) => r.count },
     ];
-    if (activeReport === 'collections') {
-      const items = data?.collections || data || [];
-      return [
-        { name: 'OR No', selector: (r) => r.orNumber },
-        { name: 'Permit', selector: (r) => r.permit?.permNo },
-        { name: 'Amount', selector: (r) => formatCurrency(r.amount) },
-        { name: 'Date', selector: (r) => formatDate(r.collectionDate) },
-      ];
-    }
     return [
       { name: 'Permit No', selector: (r) => r.permNo },
       { name: 'Holder', selector: (r) => r.permHoldr },
@@ -83,7 +72,7 @@ export default function ReportsPage() {
     ];
   };
 
-  const tableData = activeReport === 'collections' ? (data?.collections || []) : (Array.isArray(data) ? data : []);
+  const tableData = Array.isArray(data) ? data : [];
 
   return (
     <div className="space-y-4">
@@ -106,16 +95,10 @@ export default function ReportsPage() {
         ))}
       </div>
 
-      {['permits', 'collections'].includes(activeReport) && (
+      {activeReport === 'permits' && (
         <div className="card flex gap-4 items-end">
           <div><label className="label">From</label><input type="date" className="input-field" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></div>
           <div><label className="label">To</label><input type="date" className="input-field" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></div>
-        </div>
-      )}
-
-      {activeReport === 'collections' && data?.total !== undefined && (
-        <div className="card">
-          <p className="text-sm text-gray-500">Total: <span className="font-bold text-primary">{formatCurrency(data.total)}</span> ({data.count} transactions)</p>
         </div>
       )}
 
